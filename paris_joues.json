@@ -720,6 +720,17 @@
   "mise": 5,
   "maj": 1795869936281
  },
+ "2026-11-28|Charlotte FC - Chicago Fire|homeWin": {
+  "cote": 2.53,
+  "cote_confirmee": false,
+  "site": "betclic",
+  "cote_capturee": 2.53,
+  "ts": "2026-11-28T17:49:23",
+  "kickoff": "2026-11-28T18:30:00",
+  "capture_iso": "2026-11-28T17:28:01.580608",
+  "mise": 10,
+  "maj": 1795884563227
+ },
  "2026-11-28|FC Anyang - Jeju United|awayWin": {
   "cote": 2.7,
   "cote_confirmee": false,
