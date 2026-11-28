@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261128194756">
+<link rel="stylesheet" href="style.css?v=20261128205144">
 </head>
 <body>
 <div class="topbar">
@@ -1581,6 +1581,18 @@
         redonner les mêmes résultats que cette page. Le bouton exporte exactement les paris retenus
         par <strong>les filtres actuellement réglés ci-dessus</strong>.
       </p>
+      <div class="bt-portee">
+        <div class="jour-modes" id="btPortee" role="group" aria-label="Paris du tableau">
+          <button type="button" class="jour-mode is-active" data-portee="filtres" aria-pressed="true">Avec tes filtres</button>
+          <button type="button" class="jour-mode" data-portee="aucun" aria-pressed="false" title="Tous les paris candidats du modèle : ni edge, ni espérance, ni cotes, ni mouvement, ni ligues, ni « un seul pari par match »">Sans aucun filtre</button>
+        </div>
+        <div class="bt-portee-res" id="btPorteeRes" aria-live="polite"></div>
+      </div>
+      <p class="muted bt-portee-note" id="btPorteeNote" hidden>
+        Tous les paris que le modèle a évalués, sans aucun filtre de la page (edge, espérance, cotes, mouvement, ligues,
+        « un seul pari par match »…). Restent appliqués les réglages du modèle (lecture, saison, absences), la garantie
+        et la stratégie de mise.
+      </p>
       <div class="placed-actions" style="margin-bottom:.9rem">
         <button type="button" id="btExportCsv" class="btn btn-primary">Exporter en CSV (paris affichés)</button>
         <span id="btExportFeedback" class="muted" style="font-size:.82rem"></span>
@@ -1797,7 +1809,7 @@
         <span><i class="l-att"></i>Gain attendu par le modèle</span>
         <span><i class="l-zone"></i>Sans avantage : 8 chances sur 10 dans cette zone</span>
         <span><i class="l-dd"></i>Plus forte baisse</span>
-        <label class="bl-reperes"><input type="checkbox" id="blReperes" checked> Afficher ces repères</label>
+        <label class="bl-reperes"><input type="checkbox" id="blReperes"> Afficher ces repères</label>
       </div>
       <div id="blChartWrap" class="bl-chart"></div>
       <div class="bl-mois" id="blMois"></div>
@@ -3399,7 +3411,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261128194924", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261128194924", APP = "app.js?v=20261128194756";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261128205314", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261128205314", APP = "app.js?v=20261128205144";
   var bandeau = document.getElementById("chargementDonnees");
   var msg = document.getElementById("chgMsg"), barre = document.getElementById("chgBarre"), temps = document.getElementById("chgTemps");
   var debut = Date.now(), progres = 8, cible = 30;
