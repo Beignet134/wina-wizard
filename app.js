@@ -1848,7 +1848,20 @@ let REINIT_FILTRES_EN_COURS = false;
 
 const $ = id => document.getElementById(id);
 const fmtEur = x => (x>=0?"+":"") + x.toLocaleString("fr-FR",{maximumFractionDigits:2}) + " €";
-const fmtPct = x => (x==null||isNaN(x)) ? "—" : (x>=0?"+":"") + (x*100).toFixed(1) + " %";
+// Infobulles (28/11/2026) : dates, cotes et libellés lisibles plutôt que les valeurs brutes
+// (« 2026-11-21 », « 12.00 », « homeWin »).
+function ttDate(s) {
+  const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(s || "");
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.toLocaleDateString("fr-FR", {weekday: "short", day: "numeric", month: "short", year: "numeric"});
+}
+const ttCote = x => (x == null || isNaN(x)) ? "—" : Number(x).toFixed(2).replace(".", ",");
+const ttPari = (match, col) => upLibellePari({match, colonne: col});
+const ttUnites = x => (x >= 0 ? "+" : "−") + Math.abs(x).toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " u.";
+const ttMise = x => Number(x).toLocaleString("fr-FR", {maximumFractionDigits: 2}) + " €";
+// Virgule décimale (28/11/2026) : « +59,5 % » et non « +59.5 % », comme les montants en euros.
+const fmtPct = x => (x==null||isNaN(x)) ? "—" : (x>=0?"+":"") + (x*100).toFixed(1).replace(".", ",") + " %";
 initMeta();  // appelé ici : $ est maintenant défini
 
 /* ---------- Navigation par onglets ---------- */
@@ -2341,9 +2354,9 @@ function drawChart(rows, stake, wrapId, height) {
       ? '<span class="tt-win">Gagné</span>'
       : '<span class="tt-lose">Perdu</span>';
     tip.innerHTML = `
-      <div class="tt-date">${best.date}</div>
+      <div class="tt-date">${ttDate(best.date)}</div>
       <div class="tt-match">${best.match || ""}</div>
-      <div class="tt-row"><span>${best.col || ""} · cote ${best.cote != null ? best.cote.toFixed(2) : "—"}</span>${issue}</div>
+      <div class="tt-row"><span>${ttPari(best.match, best.col || "")} · cote ${ttCote(best.cote)}</span>${issue}</div>
       <div class="tt-cum">Cumul <strong class="${best.y>=0?'pos':'neg'}">${fmtEur(best.y)}</strong></div>`;
     tip.hidden = false;
 
@@ -3856,7 +3869,7 @@ function sauverReglagesCbk() {
 
 const cbkEsc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const cbkPct = (x, d = 1) => (x >= 0 ? "+" : "−") + (Math.abs(x) * 100).toFixed(d).replace(".", ",") + " %";
-const cbkCote = c => c.toFixed(2);
+const cbkCote = c => c.toFixed(2).replace(".", ",");
 function cbkAgeH(iso) {
   const t = Date.parse(iso);
   return isFinite(t) ? (Date.now() - t) / 3600000 : null;
@@ -8873,7 +8886,7 @@ function mb2Dessiner() {
     const p = pts[i], Lg = p.L, d = p.b - p.w;
     cur.setAttribute("x1", X(i)); cur.setAttribute("x2", X(i)); cur.setAttribute("visibility", "visible");
     tip.innerHTML = `<div class="dc-tip-head">${(p.d || "").split("-").reverse().join("/")} · pari ${i} sur ${n - 1}</div>
-      <div class="dc-tip-row"><span>${Lg.r.match}</span></div>
+      <div class="dc-tip-sub">${Lg.r.match}</div>
       <div class="dc-tip-row"><span>Winamax ${Number(Lg.r.cote).toFixed(2).replace(".", ",")}${Lg.autre ? ` · ${Lg.autre.nom || CBK_NOMS[Lg.autre.bk] || Lg.autre.bk} ${Number(Lg.autre.cote).toFixed(2).replace(".", ",")}` : ""}</span></div>
       <div class="dc-tip-row"><span>Winamax seule</span><strong>${eur(p.w)}</strong></div>
       <div class="dc-tip-row"><span>Au meilleur prix</span><strong>${eur(p.b)}</strong></div>
@@ -9105,17 +9118,18 @@ function dessinerMeilleurBk(C) {
     });
     const r = p.l.r;
     const prix = p.l.autre
-      ? `<div class="tt-row"><span>${p.l.autre.nom} @ ${p.l.autre.cote.toFixed(2)}</span><span class="tt-win">${fmtPct(p.l.autre.cote / r.cote - 1)}</span></div>`
+      ? `<div class="tt-row"><span>${p.l.autre.nom} à ${ttCote(p.l.autre.cote)}</span><span class="tt-win">${fmtPct(p.l.autre.cote / r.cote - 1)}</span></div>`
       : `<div class="tt-row"><span class="muted">Aucun site ne paie mieux</span></div>`;
     tip.innerHTML = `
-      <div class="tt-date">${r.date}</div>
+      <div class="tt-date">${ttDate(r.date)}</div>
       <div class="tt-match">${r.match}</div>
-      <div class="tt-row"><span>${r.colonne} · Winamax @ ${r.cote.toFixed(2)}</span>
+      <div class="tt-row"><span>${ttPari(r.match, r.colonne)} · Winamax à ${ttCote(r.cote)}</span>
         ${r.gagne ? '<span class="tt-win">Gagné</span>' : '<span class="tt-lose">Perdu</span>'}</div>
       ${prix}
-      <div class="tt-cum">Winamax <strong class="${p.w >= 0 ? "pos" : "neg"}">${fmtEur(p.w)}</strong><br>
-        Meilleur bookmaker <strong class="${p.b >= 0 ? "pos" : "neg"}">${fmtEur(p.b)}</strong><br>
-        Écart <strong class="${p.d >= 0 ? "pos" : "neg"}">${fmtEur(p.d)}</strong></div>`;
+      <div class="tt-cum">
+        <div class="tt-row"><span>Cumul Winamax</span><strong class="${p.w >= 0 ? "pos" : "neg"}">${fmtEur(p.w)}</strong></div>
+        <div class="tt-row"><span>Cumul au meilleur prix</span><strong class="${p.b >= 0 ? "pos" : "neg"}">${fmtEur(p.b)}</strong></div>
+        <div class="tt-row"><span>Écart</span><strong class="${p.d >= 0 ? "pos" : "neg"}">${fmtEur(p.d)}</strong></div></div>`;
     tip.hidden = false;
     const pxReal = px / W * rect.width;
     const pyReal = sy(Math.max(p.w, p.b)) / H * rect.height;
@@ -9812,11 +9826,11 @@ function matrixDetailRowsMarkup(rows, metaForRow) {
     return `<div class="tt-score-row">
         <div class="tt-score-info">
           <div class="tt-score-match">${r.match || ""}</div>
-          <div class="tt-score-meta">${metaForRow(r)}</div>
+          <div class="tt-score-meta">${String(metaForRow(r)).replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, "$3/$2/$1")}</div>
         </div>
         <div class="tt-score-result">
           ${r.gagne ? '<span class="tt-win">Gagné</span>' : '<span class="tt-lose">Perdu</span>'}
-          cote ${r.cote != null ? r.cote.toFixed(2) : "—"}<br>
+          cote ${ttCote(r.cote)}<br>
           <strong class="${gain >= 0 ? 'pos' : 'neg'}">${fmtEur(gain)}</strong>
         </div>
       </div>`;
@@ -12840,9 +12854,42 @@ function mvtMatMetaPari(r) {
 // récents en premier, ce qui est l'ordre le plus naturel à la lecture.
 let btSortKey = "date", btSortDir = -1;
 
+// « Tous les paris » : avec les filtres de la page (défaut) ou sans aucun filtre (28/11/2026, demande).
+// Sans aucun filtre = tous les paris candidats du modèle (btFiltered referenceComplete, sans « un seul pari par
+// match ») ; le tableau, le résumé et l'export CSV suivent ce choix. Non mémorisé : on revient à « tes filtres ».
+let BT_PORTEE = "filtres";
+function btRowsPortee() {
+  return BT_PORTEE === "aucun" ? btFiltered({referenceComplete: true, sansDedup: true}) : btFiltered();
+}
+function btPorteeResume(rows) {
+  const z = $("btPorteeRes");
+  if (!z) return;
+  if (!rows.length) { z.textContent = ""; return; }
+  let mise = 0, net = 0, g = 0;
+  rows.forEach(r => { const m = btStakeFor(r); mise += m; net += r.profit * m; if (r.gagne) g++; });
+  const roi = mise ? net / mise : null;
+  const fr = n => n.toLocaleString("fr-FR");
+  z.innerHTML = `<strong>${fr(rows.length)}</strong> paris · net <strong class="${net >= 0 ? "pos" : "neg"}">${fmtEur(Math.round(net * 10) / 10)}</strong>`
+    + ` · ROI <strong class="${roi >= 0 ? "pos" : "neg"}">${fmtPct(roi)}</strong> · ${fr(g)} gagnés (${Math.round(g / rows.length * 100)} %)`;
+}
+(function initBtPortee() {
+  const grp = $("btPortee");
+  if (!grp) return;
+  grp.addEventListener("click", e => {
+    const b = e.target.closest("[data-portee]");
+    if (!b || b.dataset.portee === BT_PORTEE) return;
+    BT_PORTEE = b.dataset.portee;
+    grp.querySelectorAll("[data-portee]").forEach(x => { const on = x === b; x.classList.toggle("is-active", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
+    if ($("btPorteeNote")) $("btPorteeNote").hidden = BT_PORTEE !== "aucun";
+    renderBacktestRows();
+  });
+})();
+
 function renderBacktestRows() {
   const devigActif = $("btDevig") && $("btDevig").value === "1";
-  const rows = btFiltered().slice().sort((a, b) => {
+  const rowsPortee = btRowsPortee();
+  btPorteeResume(rowsPortee);
+  const rows = rowsPortee.slice().sort((a, b) => {
     let va, vb;
     if (btSortKey === "edge") {
       // L'edge trié est celui du mode affiché, sinon le tri contredirait
@@ -12921,7 +12968,8 @@ function renderBacktestRows() {
       <td data-label="Gain/perte" class="num ${gain>=0?'pos':'neg'}">${fmtEur(gain)}</td>
     </tr>`;
   }).join("") || '<tr><td colspan="9" class="muted">Aucun pari ne correspond à ce filtre.</td></tr>';
-  $("btRowInfo").textContent = `${rows.length} pari(s)` + (rows.length > 400 ? " (400 affichés)" : "");
+  $("btRowInfo").textContent = `${rows.length.toLocaleString("fr-FR")} pari(s)` + (BT_PORTEE === "aucun" ? " sans aucun filtre" : "")
+    + (rows.length > 400 ? " (les 400 premiers affichés ; l'export CSV contient tout)" : "");
 
   // Indique visuellement la colonne triée
   document.querySelectorAll("#btTable th.sortable").forEach(th => {
@@ -12954,7 +13002,8 @@ function exporterBacktestCsv() {
   // Tri chronologique, indépendant du tri courant du tableau à l'écran (qui
   // peut être sur n'importe quelle colonne) — un ordre stable et prévisible
   // pour un fichier destiné à être retravaillé dans Excel.
-  const rows = btFiltered().slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const rows = btRowsPortee().slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const sansFiltre = BT_PORTEE === "aucun";
   const fb = $("btExportFeedback");
   if (!rows.length) {
     if (fb) fb.textContent = "Aucun pari à exporter avec les filtres actuels.";
@@ -13085,13 +13134,15 @@ function exporterBacktestCsv() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `wina_wizard_filtre_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `wina_wizard_${sansFiltre ? "sans_filtre" : "filtre"}_${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
   if (fb) {
-    fb.textContent = `${rows.length} pari(s) exporté(s) — exactement ceux retenus par les filtres actuels de cette page.`;
+    fb.textContent = sansFiltre
+      ? `${rows.length.toLocaleString("fr-FR")} pari(s) exporté(s) — tous les paris du modèle, sans aucun filtre.`
+      : `${rows.length} pari(s) exporté(s) — exactement ceux retenus par les filtres actuels de cette page.`;
     setTimeout(() => { fb.textContent = ""; }, 7000);
   }
 }
@@ -14053,7 +14104,7 @@ function drawEvolution() {
         <circle class="chart-cursor-dot" r="4.5" opacity="0"/>
         ${xticks}
         <circle cx="${sx(pts[pts.length-1].x).toFixed(1)}" cy="${sy(final).toFixed(1)}" r="4" fill="${stroke}"/>
-        <text x="${(sx(pts[pts.length-1].x)-8).toFixed(1)}" y="${(sy(final)-12).toFixed(1)}" text-anchor="end" class="chart-tip">${final >= 0 ? "+" : ""}${final.toFixed(2)} u.</text>
+        <text x="${(sx(pts[pts.length-1].x)-8).toFixed(1)}" y="${(sy(final)-12).toFixed(1)}" text-anchor="end" class="chart-tip">${ttUnites(final)}</text>
         <rect class="chart-hit" x="${padL}" y="${padT}" width="${W-padL-padR}" height="${H-padT-padB}" fill="transparent"/>
       </svg>
       <div class="chart-tooltip" hidden></div>
@@ -14099,13 +14150,14 @@ function drawEvolution() {
 
     const gain = best.profit * btStakeFor(best);
     tip.innerHTML = `
-      <div class="tt-date">${best.date}</div>
+      <div class="tt-date">${ttDate(best.date)}</div>
       <div class="tt-match">${best.match}</div>
-      <div class="tt-row"><span>${best.pari} · cote ${best.cote.toFixed(2)}</span>
+      <div class="tt-row"><span>${ttPari(best.match, best.pari)} · cote ${ttCote(best.cote)}</span>
         ${best.gagne ? '<span class="tt-win">Gagné</span>' : '<span class="tt-lose">Perdu</span>'}</div>
-      <div class="tt-row"><span class="muted">Score réel</span><span>${best.score}</span></div>
-      <div class="tt-cum">Ce pari <strong class="${gain>=0?'pos':'neg'}">${fmtEur(gain)}</strong>
-        · cumul <strong class="${best.y>=0?'pos':'neg'}">${best.y >= 0 ? "+" : ""}${best.y.toFixed(2)} u.</strong></div>`;
+      <div class="tt-row"><span class="muted">Score final</span><strong>${best.score}</strong></div>
+      <div class="tt-cum">
+        <div class="tt-row"><span>Ce pari</span><strong class="${gain>=0?'pos':'neg'}">${fmtEur(gain)}</strong></div>
+        <div class="tt-row"><span>Cumul (mise de 1)</span><strong class="${best.y>=0?'pos':'neg'}">${ttUnites(best.y)}</strong></div></div>`;
     tip.hidden = false;
 
     const pxReal = px / W * rect.width;
@@ -14549,7 +14601,7 @@ function dessinerHistoJour(C, rows) {
         ${gp}
         ${parCat}
         <div class="tt-cum">${C.avecUnites
-          ? `Bilan <strong class="${s.profit >= 0 ? "pos" : "neg"}">${s.profit >= 0 ? "+" : ""}${s.profit.toFixed(2)} u.</strong>`
+          ? `Bilan <strong class="${s.profit >= 0 ? "pos" : "neg"}">${ttUnites(s.profit)}</strong>`
           : `Net <strong class="${classeSigne(s.net)}">${fmtEur(s.net)}</strong>`}</div>`;
       } else if (mode === "jour" || mode === "mois") {
         corps = `
@@ -16267,7 +16319,7 @@ function drawBankrollChart(pts, wrapId) {
       // Point = un pari réel résolu
       corps = `
         <div class="tt-match">${best.match}</div>
-        <div class="tt-row"><span>${best.pari} · mise ${best.mise.toFixed(2)} €</span>
+        <div class="tt-row"><span>${ttPari(best.match, best.pari)} · mise ${ttMise(best.mise)}</span>
           ${best.gagne ? '<span class="tt-win">Gagné</span>' : '<span class="tt-lose">Perdu</span>'}</div>
         <div class="tt-row"><span class="muted">Résultat</span>
           <strong class="${best.resultatEuros>=0?'pos':'neg'}">${fmtEur(best.resultatEuros)}</strong></div>`;
@@ -16283,7 +16335,7 @@ function drawBankrollChart(pts, wrapId) {
     }
 
     tip.innerHTML = `
-      <div class="tt-date">${best.date}</div>
+      <div class="tt-date">${best.date === "Départ" ? "Départ" : ttDate(best.date)}</div>
       ${corps}
       <div class="tt-cum">Bankroll <strong class="${best.y>=0?'pos':'neg'}">${best.y.toLocaleString("fr-FR",{maximumFractionDigits:2})} €</strong></div>`;
     tip.hidden = false;
@@ -18529,8 +18581,10 @@ function blDessiner() {
   const D = BL_DATA, wrap = $("blChartWrap");
   if (!D || !D.n || !wrap) return;
   const W = chartW(), petit = W < 700, H = petit ? 250 : 340, L = petit ? 46 : 64, R = petit ? 52 : 80, T = 22, B = 30;
-  const reperes = $("blReperes") ? $("blReperes").checked : true;
+  // Repères décochés par défaut (28/11/2026, demande) : la courbe seule, leur légende masquée tant qu'ils sont éteints.
+  const reperes = $("blReperes") ? $("blReperes").checked : false;
   $("blLeg").style.display = BL_VUE === "euros" ? "" : "none";
+  $("blLeg").classList.toggle("bl-leg-sans", !reperes);
   const fmtY = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(Math.round(v)).toLocaleString("fr-FR") + (petit ? "" : " €");
   const ticks = (lo, hi) => { const span = hi - lo, pas = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find(p => span / p <= 6) || 20000; const t = []; for (let v = Math.ceil(lo / pas) * pas; v <= hi; v += pas) t.push(v); return t; };
   if (BL_VUE !== "euros") {
@@ -18599,8 +18653,8 @@ function blDessiner() {
     cur.setAttribute("x1", cx); cur.setAttribute("x2", cx); cur.setAttribute("visibility", "visible");
     pt.setAttribute("cx", cx); pt.setAttribute("cy", cy); pt.setAttribute("visibility", "visible");
     tip.innerHTML = `<div class="dc-tip-head">${blD(p.d)} · pari ${i + 1} sur ${n}</div>
-      <div class="dc-tip-row"><span>${p.r.match}</span></div>
-      <div class="dc-tip-row"><span>${p.r.categorie === "Score exact" ? "Score exact " : ""}${p.r.colonne} à ${Number(p.r.cote).toFixed(2).replace(".", ",")}</span><strong class="${p.r.gagne ? "pos" : "neg"}">${p.r.gagne ? "gagné" : "perdu"}</strong></div>
+      <div class="dc-tip-sub">${p.r.match}</div>
+      <div class="dc-tip-row"><span>${p.r.categorie === "Score exact" ? "Score exact " : ""}${ttPari(p.r.match, p.r.colonne)} à ${ttCote(p.r.cote)}</span>${p.r.gagne ? '<span class="tt-win">Gagné</span>' : '<span class="tt-lose">Perdu</span>'}</div>
       <div class="dc-tip-row"><span>Gain cumulé</span><strong>${blE(p.c)}</strong></div>
       ${reperes ? `<div class="dc-tip-row"><span>Attendu par le modèle</span><strong>${blE(p.a)}</strong></div>` : ""}`;
     tip.hidden = false;
@@ -19739,6 +19793,57 @@ function fxMaj(pref) {
   document.addEventListener("keydown", e => { if (e.key === "Escape") cacher(); });
   window.addEventListener("scroll", cacher, {passive: true});
 })();
+/* Bulles des libellés (attribut title), 28/11/2026 : à la souris, le navigateur affichait sa propre bulle
+   (grise, après une seconde, coupée sur les textes longs). Elles passent dans la même bulle que le reste du
+   site. L'attribut est retiré le temps du survol (sinon les deux bulles s'afficheraient) puis remis tel quel.
+   Écrans tactiles : rien ne change (ces bulles n'y existent pas). */
+(function ttNatif() {
+  if (!window.matchMedia || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  const tip = document.createElement("div");
+  tip.className = "tt-natif"; tip.id = "ttNatif"; tip.hidden = true; tip.setAttribute("role", "tooltip");
+  document.body.appendChild(tip);
+  let cible = null, texte = "", minuterie = 0;
+  const cacher = () => {
+    clearTimeout(minuterie); tip.hidden = true;
+    if (cible) {
+      if (texte && !cible.hasAttribute("title")) cible.setAttribute("title", texte);
+      if (cible.getAttribute("aria-describedby") === "ttNatif") cible.removeAttribute("aria-describedby");
+    }
+    cible = null; texte = "";
+  };
+  const placer = () => {
+    if (!cible || !cible.isConnected) { cacher(); return; }
+    const r = cible.getBoundingClientRect();
+    tip.style.left = "0px"; tip.style.top = "0px"; tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    const x = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2));
+    let y = r.bottom + 8;
+    if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 8);
+    tip.style.left = Math.round(x) + "px"; tip.style.top = Math.round(y) + "px";
+  };
+  document.addEventListener("mouseover", e => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const el = t.closest("[title]");
+    // on reste dans l'élément survolé (son attribut est retiré) : rien à faire, sauf si un enfant a sa propre bulle
+    if (cible && cible.contains(t) && (!el || !cible.contains(el))) return;
+    if (el === cible) return;
+    cacher();
+    if (!el || el.closest(".tt-natif, .fx-tip, .chart-tooltip, .dc-tooltip")) return;
+    const v = el.getAttribute("title") || "";
+    if (!v.trim()) return;
+    cible = el; texte = v; el.removeAttribute("title"); el.setAttribute("aria-describedby", "ttNatif");
+    minuterie = setTimeout(() => { if (cible !== el) return; tip.textContent = v.trim(); placer(); }, 350);
+  });
+  document.addEventListener("mouseout", e => {
+    if (!cible) return;
+    if (e.relatedTarget && cible.contains(e.relatedTarget)) return;
+    if (cible === e.target || cible.contains(e.target)) cacher();
+  });
+  ["mousedown", "keydown", "wheel"].forEach(ev => document.addEventListener(ev, cacher, {passive: true, capture: true}));
+  window.addEventListener("scroll", cacher, {passive: true, capture: true});
+  window.addEventListener("blur", cacher);
+})();
 (function initFiltresOnglets() {
   const txt = id => ($(id) ? $(id).textContent.trim() : "");
   const puces = sel => {
@@ -19751,7 +19856,7 @@ function fxMaj(pref) {
      compte: () => `<b>${txt("btNb") || "—"}</b> paris retenus`,
      // 26/11/2026 : une pastille par famille de filtres (même couleurs que « Tes filtres » du Bilan),
      // le détail au survol ; les anciennes pastilles une par filtre étaient coupées faute de place.
-     resume: () => { try { const GR = btFiltresGroupes(); return GR.length ? GR.map(g => `<span class="fx-puce af2-puce ${g.cls}" title="${fxEsc(g.items.filter(i => !i.neutre).map(i => `${i.l} : ${i.v}${i.test ? " (test)" : ""}`).join(" · "))}"><i></i>${fxEsc(g.titre)}<b>${g.n}</b></span>`).join("") : '<span class="fx-puce">aucun filtre</span>'; } catch (e) { return puces("#btActiveFilters"); } },
+     resume: () => { try { const GR = btFiltresGroupes(); return GR.length ? GR.map(g => `<span class="fx-puce af2-puce ${g.cls}" title="${fxEsc(g.items.filter(i => !i.neutre).map(i => `${i.l} : ${i.v}${i.test ? " (test)" : ""}`).join("\n"))}"><i></i>${fxEsc(g.titre)}<b>${g.n}</b></span>`).join("") : '<span class="fx-puce">aucun filtre</span>'; } catch (e) { return puces("#btActiveFilters"); } },
      ecart: () => { const d = txt("btImpactDelta"); return d && d !== "—" ? `<span title="Écart de ROI avec tous les paris du modèle">vs tous les paris <b>${fxEsc(d)}</b></span>` : ""; },
      direct: () => `Résultat en direct : <b>${txt("btNb") || "—"} paris · ROI ${txt("btRoi") || "—"}</b>`},
     {pref: "u", panneau: "uFilterPanel", details: false, cbk: "cbkFiltres", blocs: "uCatFilterBlocks", ouvreurs: ["uVoirFiltres"],
