@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261129200641">
+<link rel="stylesheet" href="style.css?v=20261129211116">
 </head>
 <body>
 <div class="topbar">
@@ -600,6 +600,43 @@
             <option value="35">35 matchs</option>
             <option value="40">40 matchs</option>
           </select>
+        </div>
+        <div class="vx-zone" id="btVxZone">
+          <details class="vx-bloc" id="btVxBloc">
+            <summary>Variables expérimentales <span class="vx-compte" id="btVxCompte">désactivées</span></summary>
+            <p class="muted vx-intro">Pistes à tester, toutes désactivées par défaut. Elles s'essaient aussi dans DC rétrospectif v2 › Recherche de filtres et Robustesse des réglages. Les alertes téléphone ne les appliquent pas. Réglages communs aux deux pages.</p>
+            <div class="vx-grille">
+            <div class="field">
+              <label for="btVxLamTot">Buts attendus du match <small>score exact</small></label>
+              <select id="btVxLamTot" title="Score exact seulement. Buts attendus par le modèle pour le match (λ dom. + λ ext.). Piste du 29/11 : le score exact réussit mieux dans les matchs fermés."><option value="">Aucun maximum</option><option value="2">2,0 au plus</option><option value="2.2">2,2 au plus</option><option value="2.4">2,4 au plus</option><option value="2.6">2,6 au plus</option><option value="2.8">2,8 au plus</option><option value="3">3,0 au plus</option></select>
+            </div>
+            <div class="field">
+              <label for="btVxLamEcart">Écart de buts attendus <small>score exact</small></label>
+              <select id="btVxLamEcart" title="Score exact seulement. Écart entre les buts attendus des deux équipes (|λ dom. − λ ext.|) : petit = match équilibré."><option value="">Aucun maximum</option><option value="0.3">0,3 au plus</option><option value="0.4">0,4 au plus</option><option value="0.5">0,5 au plus</option><option value="0.6">0,6 au plus</option><option value="0.8">0,8 au plus</option><option value="1">1,0 au plus</option></select>
+            </div>
+            <div class="field">
+              <label for="btVxRepos">Repos minimum des deux équipes</label>
+              <select id="btVxRepos" title="Jours depuis le match précédent de chaque équipe (matchs proposés par Winamax, voir Fatigue et calendrier). Un pari dont le repos est inconnu est écarté quand ce filtre est actif."><option value="">Aucun minimum</option><option value="3">3 jours</option><option value="4">4 jours</option><option value="5">5 jours</option><option value="6">6 jours</option><option value="7">7 jours</option></select>
+            </div>
+            <div class="field">
+              <label for="btVxTreve">Retour de trêve internationale</label>
+              <select id="btVxTreve" title="Premier match d&#x27;une équipe dans les 5 jours qui suivent une trêve internationale."><option value="">Peu importe</option><option value="exclure">Les exclure</option><option value="seul">Seulement eux</option></select>
+            </div>
+            <div class="field">
+              <label for="btVxSaison">Matchs joués cette saison</label>
+              <select id="btVxSaison" title="Plus petit des deux, dans la compétition du match, depuis la reprise (45 jours sans match = nouvelle saison). En début de saison, les forces du modèle datent de la saison passée." data-vx-py="1"><option value="">Aucun minimum</option><option value="2">2 au moins</option><option value="3">3 au moins</option><option value="5">5 au moins</option><option value="8">8 au moins</option><option value="10">10 au moins</option></select>
+            </div>
+            <div class="field">
+              <label for="btVxNouveau">Équipe nouvelle dans la compétition</label>
+              <select id="btVxNouveau" title="Promue ou reléguée : aucun match dans cette compétition la saison précédente." data-vx-py="1"><option value="">Peu importe</option><option value="exclure">Les exclure</option><option value="seul">Seulement elles</option></select>
+            </div>
+            <div class="field">
+              <label for="btVxForme">Écart forme récente / niveau de fond</label>
+              <select id="btVxForme" title="Différence de buts par match sur les 6 derniers matchs, moins celle des 40 derniers, pour chaque équipe ; on garde la plus grande des deux. Grand = une équipe s&#x27;écarte du niveau que le modèle a appris." data-vx-py="1"><option value="">Aucun maximum</option><option value="0.5">0,5 but/match au plus</option><option value="0.75">0,75 but/match au plus</option><option value="1">1 but/match au plus</option><option value="1.5">1,5 but/match au plus</option></select>
+            </div>
+            </div>
+            <p class="muted vx-note" id="btVxNote" hidden>« Matchs joués cette saison », « Équipe nouvelle » et « Écart de forme » seront disponibles après le prochain lancement de wina_wizard.py.</p>
+          </details>
         </div>
         <div class="slider-pair-row">
           <div class="field field-wide">
@@ -1764,15 +1801,15 @@
       </p>
       <div class="rb-ctrl">
         <div class="jour-modes" id="rbMesure" role="group" aria-label="Mesure affichée">
-          <button type="button" class="jour-mode is-active" data-rb-mesure="roi" aria-pressed="true">ROI</button>
-          <button type="button" class="jour-mode" data-rb-mesure="net" aria-pressed="false">Gain en euros</button>
+          <button type="button" class="jour-mode is-active" data-rb-mesure="net" aria-pressed="true">Gain en euros</button>
+          <button type="button" class="jour-mode" data-rb-mesure="roi" aria-pressed="false">ROI</button>
         </div>
         <span class="rb-etat" id="rbEtat" aria-live="polite"></span>
       </div>
       <div class="pg-kpis" id="rbKpis" hidden></div>
       <div id="rbVerdict" class="verdict-box neutre" style="display:none;margin:.2rem 0 1rem"></div>
       <div id="rbGrille" class="rb-grille"></div>
-      <p class="cal-note" id="rbNote" hidden>Le chiffre au-dessus de chaque barre est le nombre de paris retenus avec cette valeur ; la barre en couleur est ton réglage. Sur quelques centaines de paris, des écarts de 20 à 30 points de ROI entre deux réglages voisins sont souvent du hasard. Choisir le meilleur réglage du passé, c'est justement le piège : un plateau compte plus qu'un sommet.</p>
+      <p class="cal-note" id="rbNote" hidden>Le chiffre au-dessus de chaque barre est le nombre de paris retenus avec cette valeur ; la barre en couleur est ton réglage. Le verdict se fait sur le gain en euros : un ROI plus haut sur beaucoup moins de paris rapporte souvent moins. Sur quelques centaines de paris, des écarts de 20 à 30 points de ROI entre deux réglages voisins sont souvent du hasard. Choisir le meilleur réglage du passé, c'est justement le piège : un plateau compte plus qu'un sommet.</p>
       </div>
     </details>
 
@@ -1794,8 +1831,8 @@
         <div class="field">
           <label for="rfObjectif">Chercher le meilleur</label>
           <select id="rfObjectif">
+            <option value="gain" selected>gain en euros</option>
             <option value="prudent">gain prudent</option>
-            <option value="gain">gain</option>
             <option value="roi">ROI</option>
           </select>
         </div>
@@ -1852,13 +1889,15 @@
         <div id="rfPistes"></div>
       </div>
       <p class="cal-note" id="rfNote">
+        <strong>Gain en euros</strong> (par défaut) : ce que les paris retenus auraient rapporté, l'objectif qui compte.
         <strong>Gain prudent</strong> : le gain moins la part que la chance seule pourrait expliquer (un écart type, calculé à
         cotes justes). Il préfère beaucoup de paris corrects à quelques gros coups chanceux. <strong>Marge du hasard</strong> :
         l'écart en test n'est démontré que s'il dépasse environ deux écarts types. <strong>Variables</strong> : le chiffre de
         chaque case est le nombre de changements essayés à la première étape. Moins tu en coches, moins la recherche a de chances
         de trouver une fausse piste par hasard. « Pour les catégories » limite les réglages propres à une catégorie (edge,
         espérance…, forces pour le score exact) et l'ajout ou le retrait de catégories. Les ligues, scores ou issues une à une ne
-        sont pas proposés : trop de combinaisons, la recherche trouverait toujours quelque chose par pur hasard. Même quand une piste tient en test, attends quelques
+        sont pas proposés : trop de combinaisons, la recherche trouverait toujours quelque chose par pur hasard.
+        Les familles « (exp.) » sont les variables expérimentales du panneau de filtres. Même quand une piste tient en test, attends quelques
         semaines de paris avant d'en faire ton réglage.
       </p>
       </div>
@@ -2515,6 +2554,43 @@
             <option value="35">35 matchs</option>
             <option value="40">40 matchs</option>
           </select>
+        </div>
+        <div class="vx-zone" id="uVxZone">
+          <details class="vx-bloc" id="uVxBloc">
+            <summary>Variables expérimentales <span class="vx-compte" id="uVxCompte">désactivées</span></summary>
+            <p class="muted vx-intro">Pistes à tester, toutes désactivées par défaut. Elles s'essaient aussi dans DC rétrospectif v2 › Recherche de filtres et Robustesse des réglages. Les alertes téléphone ne les appliquent pas. Réglages communs aux deux pages.</p>
+            <div class="vx-grille">
+            <div class="field">
+              <label for="uVxLamTot">Buts attendus du match <small>score exact</small></label>
+              <select id="uVxLamTot" title="Score exact seulement. Buts attendus par le modèle pour le match (λ dom. + λ ext.). Piste du 29/11 : le score exact réussit mieux dans les matchs fermés."><option value="">Aucun maximum</option><option value="2">2,0 au plus</option><option value="2.2">2,2 au plus</option><option value="2.4">2,4 au plus</option><option value="2.6">2,6 au plus</option><option value="2.8">2,8 au plus</option><option value="3">3,0 au plus</option></select>
+            </div>
+            <div class="field">
+              <label for="uVxLamEcart">Écart de buts attendus <small>score exact</small></label>
+              <select id="uVxLamEcart" title="Score exact seulement. Écart entre les buts attendus des deux équipes (|λ dom. − λ ext.|) : petit = match équilibré."><option value="">Aucun maximum</option><option value="0.3">0,3 au plus</option><option value="0.4">0,4 au plus</option><option value="0.5">0,5 au plus</option><option value="0.6">0,6 au plus</option><option value="0.8">0,8 au plus</option><option value="1">1,0 au plus</option></select>
+            </div>
+            <div class="field">
+              <label for="uVxRepos">Repos minimum des deux équipes</label>
+              <select id="uVxRepos" title="Jours depuis le match précédent de chaque équipe (matchs proposés par Winamax, voir Fatigue et calendrier). Un pari dont le repos est inconnu est écarté quand ce filtre est actif."><option value="">Aucun minimum</option><option value="3">3 jours</option><option value="4">4 jours</option><option value="5">5 jours</option><option value="6">6 jours</option><option value="7">7 jours</option></select>
+            </div>
+            <div class="field">
+              <label for="uVxTreve">Retour de trêve internationale</label>
+              <select id="uVxTreve" title="Premier match d&#x27;une équipe dans les 5 jours qui suivent une trêve internationale."><option value="">Peu importe</option><option value="exclure">Les exclure</option><option value="seul">Seulement eux</option></select>
+            </div>
+            <div class="field">
+              <label for="uVxSaison">Matchs joués cette saison</label>
+              <select id="uVxSaison" title="Plus petit des deux, dans la compétition du match, depuis la reprise (45 jours sans match = nouvelle saison). En début de saison, les forces du modèle datent de la saison passée." data-vx-py="1"><option value="">Aucun minimum</option><option value="2">2 au moins</option><option value="3">3 au moins</option><option value="5">5 au moins</option><option value="8">8 au moins</option><option value="10">10 au moins</option></select>
+            </div>
+            <div class="field">
+              <label for="uVxNouveau">Équipe nouvelle dans la compétition</label>
+              <select id="uVxNouveau" title="Promue ou reléguée : aucun match dans cette compétition la saison précédente." data-vx-py="1"><option value="">Peu importe</option><option value="exclure">Les exclure</option><option value="seul">Seulement elles</option></select>
+            </div>
+            <div class="field">
+              <label for="uVxForme">Écart forme récente / niveau de fond</label>
+              <select id="uVxForme" title="Différence de buts par match sur les 6 derniers matchs, moins celle des 40 derniers, pour chaque équipe ; on garde la plus grande des deux. Grand = une équipe s&#x27;écarte du niveau que le modèle a appris." data-vx-py="1"><option value="">Aucun maximum</option><option value="0.5">0,5 but/match au plus</option><option value="0.75">0,75 but/match au plus</option><option value="1">1 but/match au plus</option><option value="1.5">1,5 but/match au plus</option></select>
+            </div>
+            </div>
+            <p class="muted vx-note" id="uVxNote" hidden>« Matchs joués cette saison », « Équipe nouvelle » et « Écart de forme » seront disponibles après le prochain lancement de wina_wizard.py.</p>
+          </details>
         </div>
         <div class="slider-pair-row">
           <div class="field field-wide">
@@ -3589,7 +3665,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129200718", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129200718", APP = "app.js?v=20261129200641";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129211147", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129211147", APP = "app.js?v=20261129211116";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
