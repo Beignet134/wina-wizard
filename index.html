@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261129170056">
+<link rel="stylesheet" href="style.css?v=20261129181438">
 </head>
 <body>
 <div class="topbar">
@@ -1776,6 +1776,82 @@
       </div>
     </details>
 
+<details class="panel panel-foldable" id="rfPanel">
+      <summary class="panel-fold-summary"><h2><svg class="section-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5" stroke="currentColor" stroke-width="1.6"/><path d="m12.3 12.3 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6.2 9.6 8 7.6l1.4 1.5 1.6-2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>Recherche de filtres</h2>
+      <span class="panel-fold-label" aria-hidden="true"></span>
+      <svg class="panel-fold-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="panel-fold-body">
+      <p class="muted rb-intro">
+        Cherche des réglages qui auraient mieux marché que les tiens, sans tomber dans le piège du passé. La recherche
+        choisit ses changements en regardant <strong>seulement la période d'apprentissage</strong>. La <strong>période de
+        test</strong>, qu'elle n'a jamais vue, sert de juge : une piste ne vaut quelque chose que si elle tient aussi là.
+      </p>
+      <div class="rf-ctrl">
+        <div class="field">
+          <label for="rfDate">Début de la période de test</label>
+          <input type="date" id="rfDate">
+        </div>
+        <div class="field">
+          <label for="rfObjectif">Chercher le meilleur</label>
+          <select id="rfObjectif">
+            <option value="prudent">gain prudent</option>
+            <option value="gain">gain</option>
+            <option value="roi">ROI</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rfMinParis">Garder au moins</label>
+          <select id="rfMinParis">
+            <option value="0.3">30 % des paris</option>
+            <option value="0.5" selected>50 % des paris</option>
+            <option value="0.7">70 % des paris</option>
+            <option value="0.9">90 % des paris</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rfMax">Changements au plus</label>
+          <select id="rfMax">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+          </select>
+        </div>
+        <button type="button" class="btn btn-primary rf-go" id="rfLancer">Lancer la recherche</button>
+      </div>
+      <p class="rf-periodes" id="rfPeriodes"></p>
+      <p class="rb-etat rf-etat" id="rfEtat" aria-live="polite"></p>
+      <div class="rf-banniere" id="rfBanniere" hidden></div>
+      <div class="pg-kpis" id="rfKpis" hidden></div>
+      <div id="rfVerdict" class="verdict-box neutre" style="display:none;margin:.2rem 0 1rem"></div>
+      <div id="rfResultats" hidden>
+        <h3 class="rf-h">Pas à pas</h3>
+        <p class="muted rf-sous">Chaque étape ajoute le changement qui améliore le plus l'apprentissage. Si la barre de test ne suit pas, l'étape colle au passé.</p>
+        <div class="rf-leg"><span><i class="rf-sw a"></i>Apprentissage (sert à choisir)</span><span><i class="rf-sw t"></i>Test (jamais vu)</span></div>
+        <div class="rf-zone" id="rfZone"><svg class="rf-svg" id="rfSvg" role="img" aria-label="ROI par étape, apprentissage et test"></svg></div>
+        <div id="rfEtapes"></div>
+        <div class="rf-actions" id="rfActions">
+          <button type="button" class="btn" id="rfEssayer">Essayer ces réglages sur le site</button>
+          <button type="button" class="btn" id="rfRevenir" hidden>Revenir à mes réglages</button>
+          <span class="muted" id="rfEssaiNote">Essai temporaire : recharger la page remet tes réglages.</span>
+        </div>
+        <h3 class="rf-h">Les pistes une à une</h3>
+        <p class="muted rf-sous" id="rfPistesSous"></p>
+        <div id="rfPistes"></div>
+      </div>
+      <p class="cal-note" id="rfNote">
+        <strong>Gain prudent</strong> : le gain moins la part que la chance seule pourrait expliquer (un écart type, calculé à
+        cotes justes). Il préfère beaucoup de paris corrects à quelques gros coups chanceux. <strong>Marge du hasard</strong> :
+        l'écart en test n'est démontré que s'il dépasse environ deux écarts types. Explorés : catégories, edge, espérance
+        minimum et maximum, marchés de queue, edge dévigué maximum, probabilité modèle, historique minimum, mouvement et plage
+        de cotes, forces attaque/défense (score exact). Pas les ligues, scores ou issues une à une : trop de combinaisons,
+        la recherche trouverait toujours quelque chose par pur hasard. Même quand une piste tient en test, attends quelques
+        semaines de paris avant d'en faire ton réglage.
+      </p>
+      </div>
+    </details>
+
 <details class="panel panel-foldable">
       <summary class="panel-fold-summary"><h2><svg class="section-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 16.5h13M5.5 16.5V9.5M10 16.5V5M14.5 16.5v-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Fiabilité du modèle par championnat</h2>
       <span class="panel-fold-label" aria-hidden="true"></span>
@@ -2018,6 +2094,7 @@
         <button type="button" class="dv-l" data-dv="calib"><span>Calibration</span><small data-dv-n="calib"></small></button>
         <button type="button" class="dv-l" data-dv="oos"><span>Hors échantillon</span><small data-dv-n="oos"></small></button>
         <button type="button" class="dv-l" data-dv="robuste"><span>Robustesse des réglages</span><small data-dv-n="robuste"></small></button>
+        <button type="button" class="dv-l" data-dv="recherche"><span>Recherche de filtres</span><small data-dv-n="recherche"></small></button>
         <button type="button" class="dv-l" data-dv="fiabligue"><span>Par championnat</span><small data-dv-n="fiabligue"></small></button>
         <button type="button" class="dv-l" data-dv="lect"><span>Lectures du modèle</span><small data-dv-n="lect"></small></button>
         <button type="button" class="dv-l" data-dv="fatigue"><span>Fatigue et calendrier</span><small data-dv-n="fatigue"></small></button>
@@ -3500,7 +3577,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129170128", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129170128", APP = "app.js?v=20261129170056";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129181519", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129181519", APP = "app.js?v=20261129181438";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
