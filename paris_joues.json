@@ -798,14 +798,14 @@
   "maj": 1795961631250
  },
  "2026-11-29|Sion - Young Boys Berne|homeWin": {
-  "cote": 2.26,
+  "cote": 2.2,
   "cote_confirmee": false,
-  "site": "daznbet",
-  "cote_capturee": 2.26,
+  "site": "winamax",
+  "cote_capturee": 2.2,
   "ts": "2026-11-29T15:14:24",
   "kickoff": "2026-11-29T16:30:00",
   "capture_iso": "2026-11-29T13:45:58.230077",
-  "mise": 10,
-  "maj": 1795961664366
+  "mise": 5,
+  "maj": 1795961670332
  }
 }
