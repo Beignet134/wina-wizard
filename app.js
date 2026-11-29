@@ -13748,7 +13748,73 @@ const rfNomCat = c => c === "Vainqueur du match" ? "Vainqueur" : c;
 const rfOpt = o => o.textContent.replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
 const rfDateFr = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? `${m[3]}/${m[2]}` : iso; };
 // Tous les changements d'un seul réglage possibles depuis l'état S (surcharges déjà retenues).
-function rfVariantes(S) {
+// Choix des variables (29/11/2026) : familles de réglages et catégories que la recherche a le droit de changer.
+const RF_FAMILLES = [["cat", "Catégories incluses"], ["btEdge", "Edge minimum"], ["btEvPos", "Espérance minimum"], ["btEvMax", "Espérance maximum"],
+  ["btFiltreQueue", "Marchés de queue"], ["btEdgeDevigMax", "Edge dévigué maximum"], ["btProbaModele", "Probabilité modèle"],
+  ["hist", "Historique minimum"], ["mvt", "Mouvement de la cote"], ["cote", "Plage de cotes"], ["forces", "Forces attaque / défense"]];
+let RF_FAM_OFF = new Set(), RF_CAT_OFF = new Set();
+try {
+  RF_FAM_OFF = new Set(JSON.parse(localStorage.getItem("ww_rf_fam_off") || "[]"));
+  RF_CAT_OFF = new Set(JSON.parse(localStorage.getItem("ww_rf_cat_off") || "[]"));
+} catch (e) { /* rien */ }
+// Famille et catégorie d'un changement (catégorie null = réglage commun à toutes).
+function rfFamille(v) {
+  if (v.cle.startsWith("cat:")) return {fam: "cat", cat: v.cle.slice(4)};
+  if (v.cle === "btHistMin") return {fam: "hist", cat: null};
+  if (/^btMvt(Min|Max)$/.test(v.cle)) return {fam: "mvt", cat: null};
+  if (/^btCote(Min|Max)$/.test(v.cle)) return {fam: "cote", cat: null};
+  if (/^bt(Att|Def)Se(Min|Max)$/.test(v.cle)) return {fam: "forces", cat: CATEGORY_SCORE};
+  const bases = ["btEdgeDevigMax", "btFiltreQueue", "btProbaModele", "btEvPos", "btEvMax", "btEdge"];
+  for (const b of bases) {
+    if (!v.cle.startsWith(b)) continue;
+    const cat = [...document.querySelectorAll(".btCatChk")].map(x => x.value).find(c => idCat(b, c) === v.cle);
+    if (cat) return {fam: b, cat};
+  }
+  return {fam: "?", cat: null};
+}
+function rfVariantes(S, sansFamilles) {
+  return rfVariantesToutes(S).filter(v => {
+    const f = rfFamille(v);
+    v.fam = f.fam;
+    return (sansFamilles || !RF_FAM_OFF.has(f.fam)) && !(f.cat && RF_CAT_OFF.has(f.cat));
+  });
+}
+function rfSauverChoix() {
+  try {
+    localStorage.setItem("ww_rf_fam_off", JSON.stringify([...RF_FAM_OFF]));
+    localStorage.setItem("ww_rf_cat_off", JSON.stringify([...RF_CAT_OFF]));
+  } catch (e) { /* rien */ }
+}
+const rfEsc = t => String(t).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function rfConstruireChoix() {
+  const zf = $("rfFams"), zc = $("rfCats");
+  if (!zf || !zc) return;
+  const cats = [...document.querySelectorAll(".btCatChk")].map(b => b.value);
+  if (!zf.children.length)
+    zf.innerHTML = RF_FAMILLES.map(([k, nom]) => `<label class="rf-chip"><input type="checkbox" value="${k}"${RF_FAM_OFF.has(k) ? "" : " checked"}><span>${nom}<small data-rf-n="${k}"></small></span></label>`).join("");
+  if (!zc.children.length && cats.length)
+    zc.innerHTML = cats.map(c => `<label class="rf-chip"><input type="checkbox" value="${rfEsc(c)}"${RF_CAT_OFF.has(c) ? "" : " checked"}><span>${rfEsc(rfNomCat(c))}</span></label>`).join("");
+}
+function rfMajCompte() {
+  rfConstruireChoix();
+  let V;
+  try { V = rfVariantes({}, true); } catch (e) { return; }
+  const parFam = {};
+  V.forEach(v => { parFam[v.fam] = (parFam[v.fam] || 0) + 1; });
+  let total = 0, nFam = 0;
+  RF_FAMILLES.forEach(([k]) => {
+    const n = parFam[k] || 0, el = document.querySelector(`[data-rf-n="${k}"]`);
+    if (el) { el.textContent = n; el.closest(".rf-chip").classList.toggle("vide", !n); el.closest(".rf-chip").title = n ? "" : "Aucun changement possible avec tes réglages et les catégories cochées"; }
+    if (!RF_FAM_OFF.has(k) && n) { total += n; nFam++; }
+  });
+  const c = $("rfVarsCompte");
+  if (c) c.innerHTML = total
+    ? `<strong>${nFam}</strong> variable${nFam > 1 ? "s" : ""} · <strong>${total}</strong> changements essayés à chaque étape, soit environ ${Math.max(1, Math.round(total * 0.055))} s par étape`
+    : `<span class="neg">Aucun changement possible : coche au moins une variable et une catégorie.</span>`;
+  const b = $("rfLancer");
+  if (b && b.dataset.enCours !== "1") b.disabled = !total;
+}
+function rfVariantesToutes(S) {
   const V = [], add = (cle, quoi, de, vers, delta) => V.push({cle, quoi, de, vers, delta});
   BT_SURCHARGE = S;
   try {
@@ -13858,6 +13924,7 @@ function renderRecherche(force) {
     if (!inp.value) inp.value = rfCoupeDefaut(rows);
   }
   rfPeriodes(rows, inp && inp.value ? inp.value : rfCoupeDefaut(rows));
+  rfMajCompte();
   rfBanniere();
 }
 function rfBanniere() {
@@ -13878,7 +13945,7 @@ function rfLancer() {
   const bouton = $("rfLancer"), etat = $("rfEtat");
   if (RF_JETON && bouton.dataset.enCours === "1") {           // second clic : arrêter
     RF_JETON++; bouton.dataset.enCours = ""; bouton.textContent = "Lancer la recherche";
-    etat.textContent = "Recherche arrêtée."; return;
+    etat.textContent = "Recherche arrêtée."; rfMajCompte(); return;
   }
   if (RF_AVANT !== null) { etat.textContent = "Reviens d'abord à tes réglages pour relancer une recherche."; return; }
   let rows0;
@@ -13892,6 +13959,8 @@ function rfLancer() {
     return;
   }
   const nMin = Math.max(20, Math.ceil(frac * res.base.A.n));
+  if (!rfVariantes({}).length) { etat.textContent = "Coche au moins une variable et une catégorie."; return; }
+  res.vars = RF_FAMILLES.filter(([k]) => !RF_FAM_OFF.has(k)).map(([, nom]) => nom.toLowerCase());
   const jeton = ++RF_JETON;
   bouton.dataset.enCours = "1"; bouton.textContent = "Arrêter";
   let S = {}, courant = res.base, file = rfVariantes(S), k = 0;
@@ -13920,7 +13989,7 @@ function rfLancer() {
     res.duree = performance.now() - res.t0;
     res.etapes.forEach(e => { delete e.tm; });
     RF_RES = res;
-    etat.textContent = `${res.nEval} variantes rejouées en ${(res.duree / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 1})} s.`;
+    etat.textContent = `${res.nEval} variantes rejouées en ${(res.duree / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 1})} s · variables : ${res.vars.join(", ")}.`;
     rfAfficher();
   };
   etat.textContent = "Recherche…";
@@ -14082,6 +14151,21 @@ function rfAppliquer(S) {
     renderRecherche(true);
   });
   $("rfLancer").addEventListener("click", rfLancer);
+  const zv = $("rfVars");
+  zv.addEventListener("change", e => {
+    const b = e.target;
+    if (!b.matches || !b.matches(".rf-chip input")) return;
+    const S = b.closest("#rfFams") ? RF_FAM_OFF : RF_CAT_OFF;
+    if (b.checked) S.delete(b.value); else S.add(b.value);
+    rfSauverChoix(); rfMajCompte();
+  });
+  zv.addEventListener("click", e => {
+    const t = e.target.closest("[data-rf-tout]");
+    if (!t) return;
+    const on = t.dataset.rfTout === "1";
+    zv.querySelectorAll("#rfFams input").forEach(b => { b.checked = on; if (on) RF_FAM_OFF.delete(b.value); else RF_FAM_OFF.add(b.value); });
+    rfSauverChoix(); rfMajCompte();
+  });
   $("rfEssayer").addEventListener("click", () => {
     if (!RF_RES || !RF_RES.etapes.length || RF_AVANT !== null) return;
     const S = RF_RES.etapes[RF_RES.etapes.length - 1].S;
