@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261129104555">
+<link rel="stylesheet" href="style.css?v=20261129113641">
 </head>
 <body>
 <div class="topbar">
@@ -1675,14 +1675,44 @@
       <span class="panel-fold-label" aria-hidden="true"></span>
       <svg class="panel-fold-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="panel-fold-body">
-      <p class="muted" style="margin:-.5rem 0 .9rem; font-size:.85rem">
-        Quand le modèle annonce 30 %, l'issue devrait arriver ~30 % du temps. Chaque point compare
-        la probabilité <em>annoncée</em> (axe horizontal) à la fréquence <em>réelle</em> (axe vertical).
-        Sur la diagonale = bien calibré. <strong>En dessous = le modèle surestime ses chances</strong>,
-        ce qui fabrique de faux value bets. La taille du point reflète le nombre de paris.
+      <p class="muted cal-intro">
+        Quand le modèle annonce 10 %, l'issue devrait arriver une fois sur dix. On range les paris par probabilité
+        annoncée, puis on compare, groupe par groupe, ce que le modèle promettait, ce que Winamax annonçait (marge
+        retirée) et ce qui s'est vraiment passé.
       </p>
-      <div id="btCalibWrap"></div>
+      <div class="cal-ctrl">
+        <div class="jour-modes" id="calSrc" role="group" aria-label="Paris mesurés">
+          <button type="button" class="jour-mode is-active" data-cal-src="filtres" aria-pressed="true">Tes paris filtrés</button>
+          <button type="button" class="jour-mode" data-cal-src="tous" aria-pressed="false" title="Tous les paris évalués par le modèle, sans aucun filtre de la page : sa calibration générale">Tous les paris du modèle</button>
+        </div>
+        <div class="field cal-cat"><label for="calCat">Catégorie</label><select id="calCat"><option value="">Toutes</option></select></div>
+      </div>
+      <div class="pg-kpis cal-kpis" id="calKpis" hidden></div>
+      <div id="btCalibWrap" class="cal-wrap"></div>
       <div id="btCalibVerdict" class="verdict-box neutre" style="display:none;margin-top:.9rem"></div>
+      <details class="cal-plus">
+        <summary>Détail par groupe de probabilité</summary>
+        <div id="calTable"></div>
+      </details>
+      <details class="cal-plus">
+        <summary>Comment lire cette page</summary>
+        <div class="cal-aide">
+          <p><strong>Le graphique.</strong> Chaque groupe contient le même nombre de paris. Le point plein est placé à la
+          probabilité moyenne annoncée par le modèle (horizontal) et à la fréquence réellement observée (vertical) ; le
+          losange creux, au même niveau, à ce qu'annonçait Winamax. Celui qui tombe sur la diagonale avait raison. Le
+          trait vertical est la marge du hasard (95 %) : si la diagonale le traverse, l'écart n'est pas démontré.</p>
+          <p><strong>Sous la diagonale</strong>, le modèle promet plus qu'il ne tient : il fabrique de faux value bets.
+          <strong>Au-dessus</strong>, il est prudent.</p>
+          <p><strong>Avantage confirmé.</strong> Sur un pari, le modèle et le marché ne sont pas d'accord : c'est
+          justement pour ça qu'il est proposé. Si la réalité tombe sur le marché, l'avantage était illusoire (0 %) ; si
+          elle tombe sur le modèle, il était entier (100 %). Entre les deux, le modèle a vu juste en partie.</p>
+          <p><strong>Tes paris filtrés</strong> sont choisis parce que le modèle y voit plus que le marché : sur une
+          telle sélection, il paraît presque toujours un peu optimiste (effet de sélection). <strong>Tous les paris du
+          modèle</strong> montrent sa calibration générale, sur des dizaines de milliers de paris.</p>
+          <p>Avec la garantie « 2 buts d'écart », un pari Vainqueur peut être payé sans que l'équipe gagne : ici on
+          mesure l'issue réelle du match, sans la garantie.</p>
+        </div>
+      </details>
     
       </div>
     </details>
@@ -3411,7 +3441,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129104730", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129104730", APP = "app.js?v=20261129104555";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129113837", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129113837", APP = "app.js?v=20261129113641";
   var bandeau = document.getElementById("chargementDonnees");
   var msg = document.getElementById("chgMsg"), barre = document.getElementById("chgBarre"), temps = document.getElementById("chgTemps");
   var debut = Date.now(), progres = 8, cible = 30;
