@@ -97,7 +97,15 @@ function idCat(base, cat) {
 // n'existe pas (filtre non pertinent pour cette catégorie — ex. "Filtre
 // marchés de queue" n'existe que pour Intervalle de buts / Plus-Moins de
 // buts — ou catégorie inconnue).
+// Surcharges temporaires de réglages (29/11/2026, page « Robustesse de tes réglages ») : {id: valeur}.
+// Pendant un calcul, btFiltered lit ces valeurs à la place de celles de la page, sans rien modifier à l'écran.
+let BT_SURCHARGE = null;
+function btSurcharge(id) {
+  return BT_SURCHARGE && Object.prototype.hasOwnProperty.call(BT_SURCHARGE, id) ? String(BT_SURCHARGE[id]) : null;
+}
 function valCat(base, cat, dflt) {
+  const sur = btSurcharge(idCat(base, cat));
+  if (sur !== null) return sur;
   const el = $(idCat(base, cat));
   return el ? el.value : dflt;
 }
@@ -127,8 +135,9 @@ const MVT_SLIDER_MAX = 20;
 // écartés, exactement comme l'ancien "".
 function mvtBornesActives(prefixe) {
   const elMin = $(prefixe + "MvtMin"), elMax = $(prefixe + "MvtMax");
-  const lo = elMin ? parseFloat(elMin.value) : MVT_SLIDER_MIN;
-  const hi = elMax ? parseFloat(elMax.value) : MVT_SLIDER_MAX;
+  const sMin = btSurcharge(prefixe + "MvtMin"), sMax = btSurcharge(prefixe + "MvtMax");
+  const lo = sMin !== null ? parseFloat(sMin) : elMin ? parseFloat(elMin.value) : MVT_SLIDER_MIN;
+  const hi = sMax !== null ? parseFloat(sMax) : elMax ? parseFloat(elMax.value) : MVT_SLIDER_MAX;
   return {lo, hi, actif: lo > MVT_SLIDER_MIN || hi < MVT_SLIDER_MAX};
 }
 // Applique les bornes à UNE ligne (v.variation_proba est une fraction,
@@ -155,8 +164,9 @@ const COTE_SLIDER_MIN = 1;
 const COTE_SLIDER_MAX = 100;
 function coteBornesActives(prefixe) {
   const elMin = $(prefixe + "CoteMin"), elMax = $(prefixe + "CoteMax");
-  const lo = elMin ? parseFloat(elMin.value) : COTE_SLIDER_MIN;
-  const hi = elMax ? parseFloat(elMax.value) : COTE_SLIDER_MAX;
+  const sMin = btSurcharge(prefixe + "CoteMin"), sMax = btSurcharge(prefixe + "CoteMax");
+  const lo = sMin !== null ? parseFloat(sMin) : elMin ? parseFloat(elMin.value) : COTE_SLIDER_MIN;
+  const hi = sMax !== null ? parseFloat(sMax) : elMax ? parseFloat(elMax.value) : COTE_SLIDER_MAX;
   return {lo, hi, actif: lo > COTE_SLIDER_MIN || hi < COTE_SLIDER_MAX};
 }
 function passeCote(bornes, cote) {
@@ -193,8 +203,9 @@ const FORCES_PARIS_AVENIR_DISPO = (WIZARD_DATA.value_bets || []).some(v => v.for
 function forcesSeBornes(prefixe) {
   const lire = champ => {
     const elMin = $(prefixe + champ + "Min"), elMax = $(prefixe + champ + "Max");
-    const lo = elMin ? parseFloat(elMin.value) : FORCE_SLIDER_MIN;
-    const hi = elMax ? parseFloat(elMax.value) : FORCE_SLIDER_MAX;
+    const sMin = btSurcharge(prefixe + champ + "Min"), sMax = btSurcharge(prefixe + champ + "Max");
+    const lo = sMin !== null ? parseFloat(sMin) : elMin ? parseFloat(elMin.value) : FORCE_SLIDER_MIN;
+    const hi = sMax !== null ? parseFloat(sMax) : elMax ? parseFloat(elMax.value) : FORCE_SLIDER_MAX;
     return {lo, hi, actif: lo > FORCE_SLIDER_MIN || hi < FORCE_SLIDER_MAX};
   };
   const att = lire("AttSe"), def = lire("DefSe");
@@ -420,8 +431,8 @@ function selectionsExclues(prefixe) {
 // Même règle que les alertes téléphone (ALERTES_FILTRES « historique_min »).
 // Un pari sans compteur ne passe pas un minimum actif.
 function histMinimum(prefixe) {
-  const el = $(prefixe + "HistMin");
-  const v = el ? parseInt(el.value, 10) : 0;
+  const el = $(prefixe + "HistMin"), sur = btSurcharge(prefixe + "HistMin");
+  const v = sur !== null ? parseInt(sur, 10) : el ? parseInt(el.value, 10) : 0;
   return Number.isFinite(v) && v > 0 ? v : 0;
 }
 function passeHistMin(min, r) {
@@ -9472,6 +9483,8 @@ function renderBacktest() {
   renderMvtFiltre(rowsFiltrees);
   renderBacktestRows();
   renderOosValidation();
+  try { renderFiabLigues(); } catch (e) { console.error("Fiabilité par championnat :", e); }
+  try { renderRobustesse(); } catch (e) { console.error("Robustesse :", e); }
   renderNbValidation();
   renderLecturesForces();
   renderLecturesSaison();
@@ -13423,6 +13436,301 @@ function renderOosValidation() {
   svgEl.addEventListener("mousemove", montrer); svgEl.addEventListener("mouseleave", cacher);
   svgEl.addEventListener("touchstart", montrer, {passive: true}); svgEl.addEventListener("touchmove", montrer, {passive: true});
 }
+// ---------------------------------------------------------------------------------------------------------
+// FIABILITÉ DU MODÈLE PAR CHAMPIONNAT (29/11/2026). Données : dc_stats.fiabilite_ligues (Python,
+// _agreger_fiabilite_ligues). Erreur relative r = Σd / Σm (d = log-loss du modèle − log-loss du marché sans
+// marge, m = log-loss du marché, sommes sur toutes les issues des familles complètes de chaque match) : « le
+// modèle se trompe r % de plus que le marché ». Marge (95 %) par la méthode delta, le match étant l'unité.
+// Verdict relatif à la moyenne de tous les championnats (G) : le modèle fait en général un peu moins bien que
+// le marché partout ; ce qui compte est le championnat où il fait nettement pire qu'ailleurs.
+// ---------------------------------------------------------------------------------------------------------
+const FL_DATA = ((WIZARD_DATA.dc_stats || {}).fiabilite_ligues || {}).ligues || [];
+function flStats(e) {
+  const n = e.n, r = e.m > 0 ? e.d / e.m : 0, mm = e.m / n;
+  // Σ (d − r·m)² = Σd² − 2r Σdm + r² Σm²
+  const v = Math.max(0, (e.dd - 2 * r * e.dm + r * r * e.mm) / Math.max(1, n - 1));
+  const se = n > 1 ? Math.sqrt(v / n) / mm : null;
+  return {r, se, lo: se != null ? r - 1.96 * se : null, hi: se != null ? r + 1.96 * se : null};
+}
+function renderFiabLigues() {
+  const box = $("btFiabLigues");
+  if (!box) return;
+  if (!FL_DATA.length) {
+    box.innerHTML = '<p class="muted">Ces mesures apparaîtront à la prochaine mise à jour complète du wizard.</p>';
+    if ($("flKpis")) $("flKpis").hidden = true;
+    return;
+  }
+  const min = +($("flMin") ? $("flMin").value : 30), tri = $("flTri") ? $("flTri").value : "paris";
+  const q = ($("flCherche") ? $("flCherche").value : "").trim().toLowerCase(), miens = $("flMiens") && $("flMiens").checked;
+  // tes paris (filtres de la page) par championnat
+  let rows = [];
+  try { rows = btFiltered(); } catch (e) { rows = []; }
+  const tes = new Map();
+  rows.forEach(r => { const k = (r.pays || "") + "|" + (r.ligue || ""); const o = tes.get(k) || {n: 0, net: 0, mise: 0}; const m = btStakeFor(r); o.n++; o.net += r.profit * m; o.mise += m; tes.set(k, o); });
+  // moyenne de tous les championnats
+  const tot = FL_DATA.reduce((a, e) => ({m: a.m + e.m, d: a.d + e.d}), {m: 0, d: 0});
+  const G = tot.m ? tot.d / tot.m : 0;
+  const pc = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1).replace(".", ",") + " %";
+  const verdict = s => {
+    if (s.hi != null && s.hi < 0) return {c: "pos", t: "meilleur que le marché", o: 0};
+    if (s.lo != null && s.lo <= 0) return {c: "pos", t: "au niveau du marché", o: 1};
+    if (s.hi != null && s.hi < G) return {c: "ok", t: "mieux que la moyenne", o: 2};
+    if (s.lo != null && s.lo <= G) return {c: "ok", t: "dans la moyenne", o: 2};
+    if (s.r > 2 * G) return {c: "neg", t: "peu fiable", o: 4};
+    return {c: "warn", t: "moins fiable", o: 3};
+  };
+  let L = FL_DATA.filter(e => e.n >= min).map(e => { const s = flStats(e), k = e.pays + "|" + e.ligue; return {e, s, v: verdict(s), t: tes.get(k)}; });
+  if (q) L = L.filter(x => (x.e.pays + " " + x.e.ligue).toLowerCase().includes(q));
+  if (miens) L = L.filter(x => x.t);
+  L.sort(tri === "pire" ? (a, b) => b.s.r - a.s.r : tri === "mieux" ? (a, b) => a.s.r - b.s.r : tri === "n" ? (a, b) => b.e.n - a.e.n
+    : (a, b) => ((b.t ? b.t.n : 0) - (a.t ? a.t.n : 0)) || (b.e.n - a.e.n));
+
+  // chiffres clés (sur les championnats affichables, avant recherche)
+  const base = FL_DATA.filter(e => e.n >= min).map(e => ({e, s: flStats(e)})).map(x => Object.assign(x, {v: verdict(x.s), t: tes.get(x.e.pays + "|" + x.e.ligue)}));
+  const nMarche = base.filter(x => x.v.o <= 1).length, nMoins = base.filter(x => x.v.o >= 3).length;
+  const parisMoins = base.filter(x => x.v.o >= 3 && x.t).reduce((a, x) => ({n: a.n + x.t.n, net: a.net + x.t.net, mise: a.mise + x.t.mise}), {n: 0, net: 0, mise: 0});
+  const parisFiables = base.filter(x => x.v.o <= 2 && x.t).reduce((a, x) => ({n: a.n + x.t.n, net: a.net + x.t.net, mise: a.mise + x.t.mise}), {n: 0, net: 0, mise: 0});
+  const roiTxt = o => o.mise ? fmtPct(o.net / o.mise) : "—";
+  pgKpis($("flKpis"), [
+    {k: "Championnats mesurés", v: base.length.toLocaleString("fr-FR"), s: `au moins ${min} matchs joués · modèle ${pc(G)} d'erreur en moyenne face au marché`,
+     aide: "Erreur de prévision du modèle comparée à celle des cotes Winamax sans marge, sur toutes les issues de tous les matchs joués. +3 % : le modèle se trompe 3 % de plus que le marché."},
+    {k: "Au niveau du marché ou mieux", v: nMarche.toLocaleString("fr-FR"), s: "le modèle y prévoit aussi bien que Winamax", cls: "pos"},
+    {k: "Moins fiables qu'ailleurs", v: nMoins.toLocaleString("fr-FR"), s: "nettement plus d'erreurs que la moyenne", cls: nMoins ? "neg" : ""},
+    {k: "Tes paris là où il est moins fiable", v: parisMoins.n.toLocaleString("fr-FR"), s: parisMoins.n ? `ROI ${roiTxt(parisMoins)} · ailleurs ${roiTxt(parisFiables)} (${parisFiables.n} paris)` : "aucun : tes paris sont dans des championnats fiables"},
+  ]);
+  $("flKpis").hidden = false;
+
+  if (!L.length) { box.innerHTML = '<p class="muted">Aucun championnat ne correspond à ces critères.</p>'; return; }
+  // barre : de −8 % à +16 % d'erreur relative
+  const BMIN = -0.08, BMAX = 0.16, pos = x => Math.max(0, Math.min(100, (x - BMIN) / (BMAX - BMIN) * 100));
+  const FAM = ["1X2", "Plus/Moins 1,5", "Plus/Moins 2,5", "Plus/Moins 3,5", "Intervalles"];
+  const lignes = L.slice(0, 150).map(x => {
+    const {e, s, v, t} = x, col = v.c === "neg" ? "var(--down)" : v.c === "warn" ? "var(--gold)" : v.c === "pos" ? "var(--up)" : "var(--cyan)";
+    const a = pos(Math.min(s.lo, s.hi)), b = pos(Math.max(s.lo, s.hi));
+    const detail = FAM.filter(f => e.fam[f]).map(f => { const [n, lm, la] = e.fam[f]; return `${f} : ${pc(lm ? (la - lm) / lm : 0)} (${n})`; }).join("\n");
+    return `<tr><td><strong>${e.ligue}</strong><small>${e.pays}${e.der ? ` · dernier match ${blD(e.der)}` : ""}</small></td>
+      <td data-label="Matchs mesurés">${e.n.toLocaleString("fr-FR")}</td>
+      <td data-label="Erreur face au marché" title="${detail}"><span class="fl-barre"><i style="left:${a.toFixed(1)}%;width:${Math.max(2, b - a).toFixed(1)}%;background:${col};opacity:.55"></i><b style="left:${pos(0).toFixed(1)}%"></b><u style="left:${pos(G).toFixed(1)}%"></u></span><span class="fl-val">${pc(s.r)}<small>± ${(1.96 * (s.se || 0) * 100).toFixed(1).replace(".", ",")}</small></span></td>
+      <td data-label="Verdict"><span class="cal-badge ${v.c}">${v.t}</span></td>
+      <td data-label="Tes paris">${t ? `${t.n} p · <strong class="${t.net >= 0 ? "pos" : "neg"}">${t.mise ? fmtPct(t.net / t.mise) : "—"}</strong>` : '<span class="muted">—</span>'}</td></tr>`;
+  }).join("");
+  box.innerHTML = `<table class="cal-table fl-tab"><thead><tr><th>Championnat</th><th>Matchs mesurés</th><th>Erreur face au marché</th><th>Verdict</th><th>Tes paris</th></tr></thead><tbody>${lignes}</tbody></table>
+    ${L.length > 150 ? `<p class="cal-note">${L.length - 150} autres championnats : affine avec la recherche ou le minimum de matchs.</p>` : ""}
+    <div class="fl-leg"><span><i style="background:var(--ink-faint)"></i>marché (0 %)</span><span><i style="background:var(--violet)"></i>moyenne de tous les championnats (${pc(G)})</span><span>barre colorée : marge du hasard (95 %)</span></div>
+    <p class="cal-note">« Au niveau du marché » : l'écart avec Winamax n'est pas démontré. « Mieux que la moyenne » / « dans la moyenne » : le modèle s'y trompe moins ou autant qu'ailleurs. « Moins fiable » : nettement plus d'erreurs que la moyenne, au-delà du hasard ; « peu fiable » : plus du double de la moyenne. Survole l'erreur pour le détail par marché. Sélections nationales exclues. Tes paris : filtres de la page.</p>`;
+}
+// ---------------------------------------------------------------------------------------------------------
+// ROBUSTESSE DES RÉGLAGES (29/11/2026). Chaque réglage actif est décalé, un à la fois, les autres restant ceux
+// de la page (BT_SURCHARGE : btFiltered lit les valeurs surchargées sans toucher à l'écran). Verdict sur le
+// ROI : plateau (les voisins immédiats gardent au moins la moitié du ROI), pic isolé (aucun ne la garde),
+// solide d'un seul côté. Calcul étalé (≈ 50 ms par rejeu) et seulement quand le panneau est visible ; résultat
+// mémorisé tant que les réglages de la page ne changent pas.
+// ---------------------------------------------------------------------------------------------------------
+let RB_MESURE = "roi", RB_RES = null, RB_SIG = "", RB_EN_COURS = 0;
+const rbPct = x => (x * 100).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " %";
+const rbNum = x => x.toLocaleString("fr-FR", {maximumFractionDigits: 2});
+function rbSignature() {
+  const v = [...document.querySelectorAll('[id^="bt"]')].filter(e => /^(SELECT|INPUT)$/.test(e.tagName))
+    .map(e => e.id + "=" + (e.type === "checkbox" ? e.checked : e.value)).join("&");
+  return v + "|" + (typeof BT_ROWS !== "undefined" ? BT_ROWS.length : 0);
+}
+function rbReglages(cats) {
+  const L = [], uniq = (arr, cur) => [...new Set(arr.concat([cur]))].sort((a, b) => a - b);
+  cats.forEach(cat => {
+    const nomCat = cat === "Vainqueur du match" ? "Vainqueur" : cat;
+    const idE = idCat("btEdge", cat), idP = idCat("btEvPos", cat), idM = idCat("btEvMax", cat);
+    if ($(idE)) {
+      const cur = parseFloat($(idE).value) || 0.02;
+      L.push({titre: "Edge minimum", sous: nomCat, cur, vals: uniq([0.02, 0.03, 0.04, 0.05, 0.07, 0.10], cur).map(v => ({v, lab: rbPct(v), sur: {[idE]: v}}))});
+    }
+    if ($(idP)) {
+      const cur = parseFloat($(idP).value);
+      L.push({titre: "Espérance minimum", sous: nomCat, cur, vals: uniq([-999, 0, 0.02, 0.05, 0.10, 0.20], cur).map(v => ({v, lab: v <= -900 ? "aucune" : v === 0 ? "> 0" : "≥ " + rbPct(v), sur: {[idP]: v}}))});
+    }
+    if ($(idM)) {
+      const cur = parseFloat($(idM).value);
+      L.push({titre: "Espérance maximum", sous: nomCat, cur, vals: uniq([0.2, 0.3, 0.4, 0.5, 0.7, 1, 999], cur).map(v => ({v, lab: v >= 900 ? "aucune" : "≤ " + rbPct(v), sur: {[idM]: v}}))});
+    }
+  });
+  if ($("btHistMin")) {
+    const cur = parseInt($("btHistMin").value, 10) || 0;
+    L.push({titre: "Historique minimum", sous: "matchs par équipe", cur, vals: uniq([0, 10, 15, 20, 25, 30, 35, 40, 50], cur).map(v => ({v, lab: v ? String(v) : "aucun", sur: {btHistMin: v}}))});
+  }
+  const mv = mvtBornesActives("bt");
+  if (mv.actif) {
+    const tol = [0, 0.1, 0.2, 0.5, 1, 2, 99];
+    L.push({titre: "Mouvement de la cote", sous: `de ${rbNum(mv.lo)} à ${rbNum(mv.hi)} pt, élargi des deux côtés`, cur: 0, vals: tol.map(t => ({v: t,
+      lab: t === 0 ? "± 0" : t >= 99 ? "aucun" : "± " + rbNum(t),
+      sur: t >= 99 ? {btMvtMin: MVT_SLIDER_MIN, btMvtMax: MVT_SLIDER_MAX} : {btMvtMin: Math.max(MVT_SLIDER_MIN, mv.lo - t), btMvtMax: Math.min(MVT_SLIDER_MAX, mv.hi + t)}}))});
+  }
+  const fo = forcesSeBornes("bt");
+  [["att", "AttSe", "Attaque (score exact)"], ["def", "DefSe", "Défense (score exact)"]].forEach(([k, champ, titre]) => {
+    const b = fo[k];
+    if (b.hi < FORCE_SLIDER_MAX) {
+      const cur = Math.round(b.hi * 100) / 100;
+      const vals = uniq([-0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15].map(d => Math.round((cur + d) * 100) / 100).filter(v => v > b.lo && v < FORCE_SLIDER_MAX).concat([FORCE_SLIDER_MAX]), cur);
+      L.push({titre: titre + " : plafond", sous: "moyenne des deux équipes", cur, vals: vals.map(v => ({v, lab: v >= FORCE_SLIDER_MAX ? "aucun" : "< " + rbNum(v), sur: {["bt" + champ + "Max"]: v}}))});
+    }
+    if (b.lo > FORCE_SLIDER_MIN) {
+      const cur = Math.round(b.lo * 100) / 100;
+      const vals = uniq([-0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15].map(d => Math.round((cur + d) * 100) / 100).filter(v => v > FORCE_SLIDER_MIN && v < b.hi).concat([FORCE_SLIDER_MIN]), cur);
+      L.push({titre: titre + " : plancher", sous: "moyenne des deux équipes", cur, vals: vals.map(v => ({v, lab: v <= FORCE_SLIDER_MIN ? "aucun" : "≥ " + rbNum(v), sur: {["bt" + champ + "Min"]: v}}))});
+    }
+  });
+  const co = coteBornesActives("bt");
+  if (co.actif) {
+    if (co.lo > COTE_SLIDER_MIN) {
+      const cur = co.lo, vals = uniq([0.7, 0.85, 1, 1.15, 1.3].map(f => Math.max(COTE_SLIDER_MIN, Math.round(cur * f * 2) / 2)).concat([COTE_SLIDER_MIN]), cur);
+      L.push({titre: "Cote minimum", sous: "", cur, vals: vals.map(v => ({v, lab: v <= COTE_SLIDER_MIN ? "aucune" : rbNum(v), sur: {btCoteMin: v}}))});
+    }
+    if (co.hi < COTE_SLIDER_MAX) {
+      const cur = co.hi, vals = uniq([0.7, 0.85, 1, 1.15, 1.3].map(f => Math.min(COTE_SLIDER_MAX, Math.round(cur * f * 2) / 2)).concat([COTE_SLIDER_MAX]), cur);
+      L.push({titre: "Cote maximum", sous: "", cur, vals: vals.map(v => ({v, lab: v >= COTE_SLIDER_MAX ? "aucune" : rbNum(v), sur: {btCoteMax: v}}))});
+    }
+  }
+  return L;
+}
+function rbEvaluer(sur) {
+  BT_SURCHARGE = sur;
+  let rows;
+  try { rows = btFiltered(); } finally { BT_SURCHARGE = null; }
+  let mise = 0, net = 0, w = 0;
+  rows.forEach(r => { const m = btStakeFor(r); mise += m; net += r.profit * m; if (r.gagne) w++; });
+  return {n: rows.length, w, net, mise, roi: mise ? net / mise : null};
+}
+function rbVerdict(R) {
+  const i = R.vals.findIndex(x => x.v === R.cur), c = R.vals[i] && R.vals[i].res;
+  if (!c || c.n < 10) return {c: "ok", t: "trop peu de paris", o: 0};
+  if (c.roi <= 0) return {c: "neg", t: "réglage perdant", o: 3};
+  const voisins = [R.vals[i - 1], R.vals[i + 1]].filter(Boolean).map(x => x.res);
+  const tient = x => x.n >= 5 && x.roi != null && x.roi >= 0.5 * c.roi;
+  const nTient = voisins.filter(tient).length;
+  if (!voisins.length) return {c: "ok", t: "rien à comparer", o: 0};
+  if (nTient === voisins.length) return {c: "pos", t: "plateau", o: 1};
+  if (nTient === 0) return {c: "neg", t: "pic isolé", o: 3};
+  return {c: "warn", t: "solide d'un seul côté", o: 2};
+}
+function rbDessinerCarte(R, k) {
+  const i0 = R.vals.findIndex(x => x.v === R.cur), cur = R.vals[i0].res;
+  const met = x => RB_MESURE === "net" ? x.net : (x.roi == null ? 0 : x.roi);
+  const W = 320, H = 128, L = 6, Rm = 6, T = 16, B = 22, n = R.vals.length, bw = (W - L - Rm) / n;
+  const vs = R.vals.map(x => met(x.res)), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), sp = (hi - lo) || 1;
+  const Y = v => T + (H - T - B) * (hi - v) / sp;
+  let svg = `<line x1="${L}" x2="${W - Rm}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--line)"/>`;
+  R.vals.forEach((x, i) => {
+    const v = met(x.res), y1 = Y(Math.max(0, v)), y2 = Y(Math.min(0, v)), xx = L + i * bw + bw * 0.18, w = bw * 0.64;
+    const cls = "rb-b" + (i === i0 ? " cur" : "") + (v < 0 ? " neg" : "");
+    svg += `<rect class="${cls}" data-i="${i}" x="${xx.toFixed(1)}" y="${y1.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1.5, y2 - y1).toFixed(1)}" rx="2"/>`;
+    // nombre de paris au-dessus de la barre (au-dessus de la ligne zéro pour une barre négative)
+    svg += `<text class="rb-n" x="${(xx + w / 2).toFixed(1)}" y="${((v >= 0 ? y1 : Y(0)) - 4).toFixed(1)}" text-anchor="middle">${x.res.n}</text>`;
+    svg += `<text class="rb-l${i === i0 ? " cur" : ""}" x="${(xx + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${x.lab}</text>`;
+  });
+  const v = R.verdict, mieux = R.vals.filter((x, i) => i !== i0 && x.res.n >= 0.6 * cur.n && x.res.roi != null && cur.roi != null && x.res.roi > cur.roi + Math.max(0.3, 0.5 * Math.abs(cur.roi)));
+  const txt = v.t === "plateau" ? "Les valeurs voisines donnent un résultat proche : ce réglage ne dépend pas d'un coup de chance."
+    : v.t === "pic isolé" ? "Le résultat s'effondre dès qu'on bouge un peu ce réglage : il colle probablement au hasard du passé."
+    : v.t === "solide d'un seul côté" ? "Le résultat tient d'un côté mais chute de l'autre : tu es au bord d'une falaise, garde une marge."
+    : v.t === "réglage perdant" ? "Avec ce réglage, le résultat est négatif." : "";
+  return `<article class="rb-carte"><header><h4>${R.titre}<small>${R.sous ? R.sous + " · " : ""}actuel : ${R.vals[i0].lab} · ROI ${cur.roi == null ? "—" : fmtPct(cur.roi)} sur ${cur.n} paris</small></h4><span class="cal-badge ${v.c}">${v.t}</span></header>
+    <div class="rb-zone"><svg class="rb-svg" viewBox="0 0 ${W} ${H}" data-k="${k}" role="img" aria-label="${R.titre} : résultats selon la valeur">${svg}</svg></div>
+    <p class="rb-txt">${txt}${mieux.length ? ` Une autre valeur (${mieux.map(x => x.lab).join(", ")}) fait nettement mieux sur le passé : à surveiller, pas à adopter d'office.` : ""}</p></article>`;
+}
+function rbAfficher() {
+  const g = $("rbGrille");
+  if (!g || !RB_RES) return;
+  const L = RB_RES;
+  const nb = o => L.filter(R => R.verdict.o === o).length;
+  pgKpis($("rbKpis"), [
+    {k: "Réglages testés", v: String(L.length), s: `${L.reduce((a, R) => a + R.vals.length, 0)} variantes rejouées`},
+    {k: "Sur un plateau", v: String(nb(1)), s: "solides", cls: nb(1) ? "pos" : ""},
+    {k: "Solides d'un seul côté", v: String(nb(2)), s: "au bord d'une falaise"},
+    {k: "Pics isolés ou perdants", v: String(nb(3)), s: "suspects", cls: nb(3) ? "neg" : "pos"},
+  ]);
+  $("rbKpis").hidden = false;
+  const pics = L.filter(R => R.verdict.o === 3), bords = L.filter(R => R.verdict.o === 2);
+  const vb = $("rbVerdict");
+  if (pics.length) { vb.className = "verdict-box mauvais"; vb.innerHTML = `<strong>À revoir :</strong> ${pics.map(R => `${R.titre}${R.sous ? " (" + R.sous + ")" : ""}`).join(", ")}. Ces réglages ne tiennent pas quand on les décale un peu.`; }
+  else if (bords.length) { vb.className = "verdict-box neutre"; vb.innerHTML = `<strong>Plutôt solide.</strong> Aucun pic isolé ; ${bords.length} réglage${bords.length > 1 ? "s" : ""} tien${bords.length > 1 ? "nent" : "t"} d'un seul côté : ${bords.map(R => `${R.titre}${R.sous ? " (" + R.sous + ")" : ""}`).join(", ")}.`; }
+  else { vb.className = "verdict-box bon"; vb.innerHTML = `<strong>Tes réglages sont sur des plateaux.</strong> Décalés un par un, ils donnent des résultats proches : bon signe, ce n'est pas un réglage taillé sur le hasard.`; }
+  vb.style.display = "";
+  g.innerHTML = L.map((R, k) => rbDessinerCarte(R, k)).join("");
+  $("rbNote").hidden = false;
+  // infobulles
+  let tip = $("rbTip");
+  if (!tip) { tip = document.createElement("div"); tip.id = "rbTip"; tip.className = "chart-tooltip bl-tip"; tip.hidden = true; }
+  g.querySelectorAll(".rb-svg").forEach(svgEl => {
+    const R = L[+svgEl.dataset.k], zone = svgEl.parentNode, i0 = R.vals.findIndex(x => x.v === R.cur), cur = R.vals[i0].res;
+    const montrer = ev => {
+      const rect = svgEl.getBoundingClientRect(), x = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left) * 320 / rect.width;
+      const i = Math.max(0, Math.min(R.vals.length - 1, Math.floor((x - 6) / ((320 - 12) / R.vals.length))));
+      const it = R.vals[i], r = it.res;
+      if (tip.parentNode !== zone) zone.appendChild(tip);
+      svgEl.querySelectorAll(".rb-b.on").forEach(e => e.classList.remove("on"));
+      const b = svgEl.querySelector(`.rb-b[data-i="${i}"]`); if (b) b.classList.add("on");
+      const dRoi = r.roi != null && cur.roi != null ? r.roi - cur.roi : null;
+      tip.innerHTML = `<div class="tt-date">${R.titre}${R.sous ? " · " + R.sous : ""}</div>
+        <div class="tt-match">${it.lab}${i === i0 ? " (ton réglage)" : ""}</div>
+        <div class="tt-row"><span>Paris</span><strong>${r.n} · ${r.w} gagnés</strong></div>
+        <div class="tt-row"><span>ROI</span><strong class="${r.roi >= 0 ? "pos" : "neg"}">${r.roi == null ? "—" : fmtPct(r.roi)}</strong></div>
+        <div class="tt-row"><span>Gain</span><strong class="${r.net >= 0 ? "pos" : "neg"}">${blE(r.net)}</strong></div>
+        ${i !== i0 && dRoi != null ? `<div class="tt-cum"><div class="tt-row"><span>Par rapport à ton réglage</span><strong class="${dRoi >= 0 ? "pos" : "neg"}">${(dRoi >= 0 ? "+" : "−") + Math.abs(dRoi * 100).toFixed(0)} pts · ${(r.n - cur.n >= 0 ? "+" : "−") + Math.abs(r.n - cur.n)} paris</strong></div></div>` : ""}`;
+      tip.hidden = false;
+      const bx = (6 + (i + 0.5) * (320 - 12) / R.vals.length) * rect.width / 320;
+      blPlacerTip(tip, rect, bx, rect.height * 0.45, 8);
+    };
+    const cacher = () => { tip.hidden = true; svgEl.querySelectorAll(".rb-b.on").forEach(e => e.classList.remove("on")); };
+    svgEl.addEventListener("mousemove", montrer); svgEl.addEventListener("mouseleave", cacher);
+    svgEl.addEventListener("touchstart", montrer, {passive: true}); svgEl.addEventListener("touchmove", montrer, {passive: true});
+  });
+}
+function renderRobustesse(force) {
+  const p = $("rbPanel");
+  if (!p) return;
+  const visible = p.offsetParent !== null && (p.open || window.WW_DV_SEC === "robuste");
+  if (!visible && !force) return;                       // calcul seulement quand le panneau est affiché
+  let rows0;
+  try { rows0 = btFiltered(); } catch (e) { return; }
+  const sig = rbSignature();
+  if (sig === RB_SIG && RB_RES) { rbAfficher(); return; }
+  const cats = [...new Set(rows0.map(r => r.categorie))].sort();
+  const L = rbReglages(cats);
+  if (!L.length || rows0.length < 20) {
+    $("rbGrille").innerHTML = '<p class="muted">Pas assez de paris ou aucun réglage actif à tester.</p>';
+    $("rbKpis").hidden = true; $("rbVerdict").style.display = "none"; return;
+  }
+  const taches = [];
+  L.forEach(R => R.vals.forEach(x => taches.push(x)));
+  const jeton = ++RB_EN_COURS;
+  let k = 0;
+  const etat = $("rbEtat");
+  const pas = () => {
+    if (jeton !== RB_EN_COURS) return;                  // un nouveau calcul a été lancé entre-temps
+    const t0 = performance.now();
+    while (k < taches.length && performance.now() - t0 < 120) { taches[k].res = rbEvaluer(taches[k].sur); k++; }
+    if (etat) etat.textContent = k < taches.length ? `Calcul… ${k} / ${taches.length} variantes` : `${taches.length} variantes rejouées`;
+    if (k < taches.length) { setTimeout(pas, 0); return; }
+    L.forEach(R => { R.verdict = rbVerdict(R); });
+    RB_RES = L; RB_SIG = sig;
+    rbAfficher();
+  };
+  if (etat) etat.textContent = `Calcul… 0 / ${taches.length} variantes`;
+  setTimeout(pas, 30);
+}
+(function initRobustesse() {
+  const p = $("rbPanel");
+  if (p) p.addEventListener("toggle", () => { if (p.open) renderRobustesse(); });
+  const grp = $("rbMesure");
+  if (grp) grp.addEventListener("click", e => {
+    const b = e.target.closest("[data-rb-mesure]");
+    if (!b || b.dataset.rbMesure === RB_MESURE) return;
+    RB_MESURE = b.dataset.rbMesure;
+    grp.querySelectorAll("[data-rb-mesure]").forEach(x => { const on = x === b; x.classList.toggle("is-active", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
+    rbAfficher();
+  });
+})();
+(function initFiabLigues() {
+  ["flMin", "flTri", "flMiens"].forEach(id => { const el = $(id); if (el) el.addEventListener("change", renderFiabLigues); });
+  const c = $("flCherche"); if (c) c.addEventListener("input", renderFiabLigues);
+})();
 (function initOosControles() {
   const grp = $("oosMode"), inp = $("oosDate");
   if (grp) grp.addEventListener("click", e => {
@@ -19334,6 +19642,8 @@ const DV_SECTIONS = {
   // « Gamme de cotes » et « Binomiale négative » retirées le 29/11/2026 (doublon de la matrice Plage de cote ;
   // question tranchée). Leurs panneaux restent dans la page, masqués (classe ww-retire).
   lect: () => [$("panelLecturesForces")],
+  fiabligue: () => [$("btFiabLigues") && $("btFiabLigues").closest("details")],
+  robuste: () => [$("rbPanel")],
   fatigue: () => [$("btFatiguePanel")],
 };
 let DV_SEC = "synthese", DV_EMPRUNTES = [];
@@ -19369,6 +19679,7 @@ function dvDispo(cle) {
 }
 function dvMontrer() {
   if (!dvDispo(DV_SEC)) DV_SEC = "synthese";
+  window.WW_DV_SEC = DV_SEC;
   document.querySelectorAll("#page-dcv2 [data-dv]").forEach(b => {
     b.hidden = !dvDispo(b.dataset.dv);
     const actif = b.dataset.dv === DV_SEC;
@@ -19382,6 +19693,7 @@ function dvMontrer() {
     if (on) el.style.display = "";      // les matrices masquées par leur sous-menu d'origine
   });
   setTimeout(() => { if (window.redessinerPageActive) window.redessinerPageActive(); }, 60);
+  if (DV_SEC === "robuste" && typeof renderRobustesse === "function") setTimeout(() => { try { renderRobustesse(true); } catch (e) { /* rien */ } }, 90);
 }
 function dvMaj() {
   if (!$("page-dcv2")) return;
