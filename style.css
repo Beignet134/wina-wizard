@@ -1649,6 +1649,24 @@ footer { margin-top: 3rem; color: var(--ink-faint); font-size: .76rem; text-alig
 .rf-ctrl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1rem; margin-bottom: .5rem; }
 .rf-ctrl .field { margin: 0; min-width: 150px; }
 .rf-ctrl .rf-go { min-height: 38px; }
+.rf-vars { border: 1px solid var(--line); border-radius: 12px; padding: .65rem .8rem .55rem; margin: .4rem 0 .7rem; }
+.rf-vars-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .9rem; margin: 0 0 .4rem; }
+.rf-vars-tete + .rf-chips + .rf-vars-tete { margin-top: .55rem; }
+.rf-vars-titre { font-size: .8rem; font-weight: 600; color: var(--ink); }
+.rf-lien { background: none; border: 0; padding: 0; color: var(--violet); font: inherit; font-size: .76rem; cursor: pointer; }
+.rf-lien:hover { text-decoration: underline; }
+.rf-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.rf-chip { position: relative; cursor: pointer; }
+.rf-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rf-chip span { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .65rem; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-faint); font-size: .78rem; background: transparent; transition: background .15s, border-color .15s, color .15s; }
+.rf-chip span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; }
+.rf-chip input:checked + span { color: var(--ink); border-color: rgba(128,175,255,.55); background: rgba(128,175,255,.12); }
+.rf-chip input:checked + span::before { background: var(--violet); border-color: var(--violet); }
+.rf-chip input:focus-visible + span { outline: 2px solid var(--violet); outline-offset: 2px; }
+.rf-chip small { font: 500 .7rem var(--font-mono); color: var(--ink-faint); }
+.rf-chip.vide span { opacity: .5; }
+.rf-vars-compte { font-size: .76rem; color: var(--ink-dim); margin: .55rem 0 0; }
+.rf-vars-compte strong { color: var(--ink); font-weight: 600; }
 .rf-periodes { font-size: .8rem; color: var(--ink-dim); margin: .2rem 0 .1rem; }
 .rf-periodes strong { color: var(--ink); font-weight: 600; }
 .rf-periodes .t { color: var(--violet); }
@@ -1682,6 +1700,9 @@ footer { margin-top: 3rem; color: var(--ink-faint); font-size: .76rem; text-alig
 @media (max-width: 720px) {
   .rf-ctrl .field { min-width: 0; flex: 1 1 45%; }
   .rf-ctrl .rf-go { flex: 1 1 100%; }
+  .rf-chips { gap: .3rem; }
+  .rf-chip span { padding: .25rem .5rem; font-size: .72rem; gap: .3rem; }
+  .rf-chip small { font-size: .64rem; }
   .rf-table td.rf-chg { display: block; max-width: none; }
   .rf-table td.rf-chg::before { display: none; }
   .rf-chg small { margin-top: .1rem; }
