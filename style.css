@@ -1624,6 +1624,44 @@ footer { margin-top: 3rem; color: var(--ink-faint); font-size: .76rem; text-alig
 }
 
 .ww-retire { display: none !important; }
+/* Robustesse des réglages (29/11/2026) */
+.rb-intro { margin: -.5rem 0 .9rem; font-size: .85rem; max-width: 76ch; }
+.rb-ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-bottom: .8rem; }
+.rb-etat { font-size: .8rem; color: var(--ink-faint); }
+.rb-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: .9rem; }
+.rb-carte { border: 1px solid var(--line-soft); border-radius: 10px; padding: .75rem .85rem .6rem; background: rgba(255,255,255,.015); }
+.rb-carte header { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem; margin-bottom: .2rem; }
+.rb-carte h4 { margin: 0; font-size: .88rem; font-weight: 600; color: var(--ink); }
+.rb-carte h4 small { display: block; font-weight: 400; color: var(--ink-faint); font-size: .74rem; margin-top: .1rem; }
+.rb-carte .rb-txt { font-size: .76rem; color: var(--ink-dim); margin: .3rem 0 0; }
+.rb-zone { position: relative; }
+.rb-svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.rb-svg .rb-b { fill: rgba(139,154,181,.45); }
+.rb-svg .rb-b.neg { fill: rgba(255,113,133,.45); }
+.rb-svg .rb-b.cur { fill: var(--cyan); }
+.rb-svg .rb-b.cur.neg { fill: var(--down); }
+.rb-svg .rb-b.on { stroke: var(--ink); stroke-width: 1.2; }
+.rb-svg .rb-l { font: 500 10px var(--font-body); fill: var(--ink-faint); }
+.rb-svg .rb-l.cur { fill: var(--cyan); font-weight: 700; }
+.rb-svg .rb-n { font: 500 9px var(--font-mono); fill: var(--ink-faint); }
+@media (max-width: 720px) { .rb-grille { grid-template-columns: 1fr; } }
+/* Fiabilité par championnat (29/11/2026) */
+.fl-intro { margin: -.5rem 0 .9rem; font-size: .85rem; max-width: 76ch; }
+.fl-ctrl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1.1rem; margin-bottom: .8rem; }
+.fl-ctrl .field { margin: 0; min-width: 150px; }
+.fl-coche { display: inline-flex; align-items: center; gap: .4rem; font-size: .84rem; color: var(--ink-dim); padding-bottom: .45rem; cursor: pointer; }
+.fl-tab td:first-child strong { display: block; color: var(--ink); font-weight: 600; }
+.fl-tab td:first-child small { color: var(--ink-faint); font-size: .72rem; }
+.fl-barre { position: relative; height: 8px; width: 140px; border-radius: 4px; background: rgba(139,154,181,.12); display: inline-block; vertical-align: middle; margin-right: .5rem; }
+.fl-barre i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+.fl-barre b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink-faint); }
+.fl-barre u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--violet); text-decoration: none; }
+.fl-val { font-variant-numeric: tabular-nums; }
+.fl-val small { color: var(--ink-faint); font-size: .72rem; margin-left: .25rem; }
+.cal-badge.warn { color: var(--gold); background: rgba(244,192,103,.13); }
+.fl-leg { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; font-size: .76rem; color: var(--ink-dim); margin: .6rem 0 0; }
+.fl-leg i { display: inline-block; width: 2px; height: 11px; margin-right: .35rem; vertical-align: -1px; }
+@media (max-width: 720px) { .fl-barre { width: 90px; } }
 /* Hors échantillon enrichi (29/11/2026) */
 .oos-ctrl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1.2rem; margin: 0 0 .5rem; }
 .oos-ctrl .oos-date { margin: 0; min-width: 190px; }
