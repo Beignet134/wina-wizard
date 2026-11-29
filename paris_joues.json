@@ -785,5 +785,16 @@
   "capture_iso": "2026-11-28T13:51:17.036964",
   "mise": 5,
   "maj": 1795871800921
+ },
+ "2026-11-29|Royal Antwerp FC - Anderlecht|3 - 0": {
+  "cote": 46,
+  "cote_confirmee": false,
+  "site": "unibet",
+  "cote_capturee": 46,
+  "ts": "2026-11-29T15:13:43",
+  "kickoff": "2026-11-29T16:00:00",
+  "capture_iso": "2026-11-29T13:45:58.230077",
+  "mise": 10,
+  "maj": 1795961623460
  }
 }
