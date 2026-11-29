@@ -13690,93 +13690,218 @@ function renderMouvement() {
 
 /* ---------- Diagnostics visuels du modèle ---------- */
 
+// --- Calibration (Rétrospectif), refaite le 29/11/2026 -----------------------------------------
+// Avant : 7 tranches fixes (presque tous les scores exacts dans les deux premières), un biais moyen
+// sans marge d'erreur, l'issue avec la garantie « 2 buts d'écart » comptée comme gagnée, pas de
+// comparaison au marché. Désormais :
+//   - groupes de même effectif (quantiles de la proba annoncée), axe zoomé sur la zone utile ;
+//   - marge du hasard (Wilson 95 %) par groupe, test global (gagnés obtenus vs attendus, z) ;
+//   - le marché (cote Winamax marge retirée, pMarche) sur le même graphique et dans le verdict :
+//     « avantage confirmé » = (réalisé − marché) / (modèle − marché) ;
+//   - issue réelle du match (gagne_sans_garantie quand la garantie a joué) ;
+//   - deux ensembles : tes paris filtrés / tous les paris du modèle ; filtre par catégorie.
+let CAL_SRC = "filtres";
+const calIssue = r => (r.gagne_sans_garantie !== undefined ? r.gagne_sans_garantie : r.gagne) ? 1 : 0;
+const calP = (x, d = 1) => x == null || isNaN(x) ? "—" : (x * 100).toFixed(d).replace(".", ",") + " %";
+const calPt = x => (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(1).replace(".", ",") + " pt";
+const calFr = n => Math.round(n).toLocaleString("fr-FR");
+function calWilson(k, n) {
+  if (!n) return [0, 1];
+  const z = 1.96, p = k / n, d = 1 + z * z / n;
+  const c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
+  return [Math.max(0, c - h), Math.min(1, c + h)];
+}
+function calLogLoss(rows, f) {
+  let s = 0, n = 0;
+  rows.forEach(r => { const p = Math.min(1 - 1e-4, Math.max(1e-4, f(r))); if (!isFinite(p)) return; s += calIssue(r) ? -Math.log(p) : -Math.log(1 - p); n++; });
+  return n ? s / n : null;
+}
+function calDonnees() {
+  const base = (CAL_SRC === "tous" ? btFiltered({referenceComplete: true, sansDedup: true}) : btFiltered())
+    .filter(r => r.p_model != null && r.p_model > 0 && r.p_model < 1 && r.gagne != null);
+  // catégories proposées : celles présentes dans l'ensemble choisi
+  const sel = $("calCat");
+  if (sel) {
+    const cats = [...new Set(base.map(r => r.categorie))].sort();
+    const garde = sel.value;
+    const voulu = ['<option value="">Toutes</option>'].concat(cats.map(c => `<option value="${c}">${c}</option>`)).join("");
+    if (sel.dataset.liste !== cats.join("|")) { sel.innerHTML = voulu; sel.dataset.liste = cats.join("|"); }
+    sel.value = cats.includes(garde) ? garde : "";
+  }
+  const cat = sel ? sel.value : "";
+  const rows = cat ? base.filter(r => r.categorie === cat) : base;
+  const n = rows.length;
+  if (!n) return {n: 0};
+  const tri = rows.slice().sort((x, y) => x.p_model - y.p_model);
+  const k = Math.max(1, Math.min(10, Math.floor(n / (CAL_SRC === "tous" ? 200 : 25))));
+  const groupes = [];
+  for (let g = 0; g < k; g++) {
+    const sub = tri.slice(Math.round(g * n / k), Math.round((g + 1) * n / k));
+    if (!sub.length) continue;
+    let sp = 0, sm = 0, nm = 0, w = 0, v = 0;
+    sub.forEach(r => { sp += r.p_model; v += r.p_model * (1 - r.p_model); w += calIssue(r); const m = pMarche(r); if (m != null && isFinite(m)) { sm += m; nm++; } });
+    const [lo, hi] = calWilson(w, sub.length);
+    groupes.push({n: sub.length, pm: sp / sub.length, pk: nm ? sm / nm : null, y: w / sub.length, w, att: sp, attK: nm ? sm / nm * sub.length : null,
+      lo, hi, de: sub[0].p_model, a: sub[sub.length - 1].p_model, z: v > 0 ? (w - sp) / Math.sqrt(v) : 0});
+  }
+  let sp = 0, sm = 0, nm = 0, w = 0, v = 0;
+  rows.forEach(r => { sp += r.p_model; v += r.p_model * (1 - r.p_model); w += calIssue(r); const m = pMarche(r); if (m != null && isFinite(m)) { sm += m; nm++; } });
+  const smAll = nm ? sm / nm * n : null;
+  return {n, rows, groupes, cat, att: sp, attK: smAll, w, sd: Math.sqrt(v), z: v > 0 ? (w - sp) / Math.sqrt(v) : 0,
+    llM: calLogLoss(rows, r => r.p_model), llK: calLogLoss(rows, r => pMarche(r))};
+}
+
 function drawCalibration() {
   const wrap = $("btCalibWrap");
-  // Calibration recalculée sur l'ensemble filtré (la déduplication modifie
-  // la répartition par tranche de probabilité).
-  const tranches = [[0,.05],[.05,.10],[.10,.20],[.20,.35],[.35,.50],[.50,.70],[.70,1.01]];
-  const src = btFiltered();
-  const data = tranches.map(([lo,hi]) => {
-    const sub = src.filter(r => r.p_model >= lo && r.p_model < hi);
-    if (!sub.length) return null;
-    const predit = sub.reduce((s,r) => s + r.p_model, 0) / sub.length;
-    const reel = sub.filter(r => r.gagne).length / sub.length;
-    return {tranche: `${Math.round(lo*100)}-${Math.round(hi*100)} %`,
-            predit, reel, n: sub.length, ecart: reel - predit};
-  }).filter(d => d && d.n >= 3);
   if (!wrap) return;
-  if (!data.length) {
-    wrap.innerHTML = '<p class="muted">Pas encore assez de paris pour évaluer la calibration.</p>';
-    $("btCalibVerdict").style.display = "none";
+  const D = calDonnees();
+  const vb = $("btCalibVerdict"), kz = $("calKpis"), tz = $("calTable");
+  if (!D.n || D.n < 30) {
+    wrap.innerHTML = `<p class="muted">Pas assez de paris passés (${D.n || 0}) pour mesurer la calibration avec ce choix.`
+      + (CAL_SRC === "filtres" ? " Essaie « Tous les paris du modèle »." : "") + `</p>`;
+    vb.style.display = "none"; if (kz) kz.hidden = true; if (tz) tz.innerHTML = "";
     return;
   }
 
-  const petit = window.matchMedia("(max-width: 720px)").matches && !document.fullscreenElement;
-  const W = petit ? 360 : 640, H = petit ? 330 : 380, pad = petit ? 44 : 52;
-  const sx = p => pad + p * (W - pad * 1.4);
-  const sy = p => H - pad - p * (H - pad * 1.5);
-
-  // Grille + diagonale de référence (calibration parfaite)
-  let grid = "";
-  for (let i = 0; i <= 5; i++) {
-    const v = i / 5;
-    grid += `<line x1="${sx(v).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(v).toFixed(1)}" y2="${sy(1).toFixed(1)}" class="chart-grid-line"/>
-      <line x1="${sx(0).toFixed(1)}" y1="${sy(v).toFixed(1)}" x2="${sx(1).toFixed(1)}" y2="${sy(v).toFixed(1)}" class="chart-grid-line"/>
-      <text x="${sx(v).toFixed(1)}" y="${(H - pad + 18).toFixed(1)}" text-anchor="middle" class="chart-tip" fill="var(--ink-faint)">${(v*100).toFixed(0)}%</text>
-      <text x="${(pad - 10).toFixed(1)}" y="${(sy(v) + 4).toFixed(1)}" text-anchor="end" class="chart-tip" fill="var(--ink-faint)">${(v*100).toFixed(0)}%</text>`;
-  }
-
-  const maxN = arrMax(data.map(d => d.n));
-  const points = data.map(d => {
-    const r = 4 + 9 * Math.sqrt(d.n / maxN);      // aire ∝ nombre de paris
-    const bon = Math.abs(d.ecart) < 0.05;
-    const couleur = bon ? "var(--up)" : (d.ecart < 0 ? "var(--down)" : "var(--cyan)");
-    return `<circle cx="${sx(d.predit).toFixed(1)}" cy="${sy(d.reel).toFixed(1)}" r="${r.toFixed(1)}"
-              fill="${couleur}" fill-opacity=".3" stroke="${couleur}" stroke-width="1.5">
-              <title>${d.tranche} · ${d.n} paris · annoncé ${(d.predit*100).toFixed(1)}% · réel ${(d.reel*100).toFixed(1)}%</title>
-            </circle>`;
-  }).join("");
-
-  wrap.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" class="diag-svg" role="img" aria-label="Courbe de calibration">
-      ${grid}
-      <line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(1)}"
-            stroke="var(--ink-faint)" stroke-dasharray="5 4" stroke-width="1.5"/>
-      <text x="${sx(0.72)}" y="${sy(0.78)}" class="chart-tip" fill="var(--ink-faint)"
-            transform="rotate(-38 ${sx(0.72)} ${sy(0.78)})">calibration parfaite</text>
-      ${points}
-      <text x="${(W/2).toFixed(0)}" y="${H - 8}" text-anchor="middle" class="chart-tip" fill="var(--ink-dim)">Probabilité annoncée par le modèle</text>
-      <text x="14" y="${(H/2).toFixed(0)}" text-anchor="middle" class="chart-tip" fill="var(--ink-dim)"
-            transform="rotate(-90 14 ${(H/2).toFixed(0)})">Fréquence réelle observée</text>
-    </svg>`;
-
-  // Verdict : biais moyen pondéré par le nombre de paris
-  const poids = data.reduce((s, d) => s + d.n, 0);
-  const biais = data.reduce((s, d) => s + d.n * d.ecart, 0) / poids;
-  const vb = $("btCalibVerdict");
-  let cls = "neutre", txt = "";
-  if (poids < 50) {
-    txt = `<strong>Trop peu de paris (${poids}) pour juger la calibration.</strong> Les écarts que ` +
-          `vous voyez sont dominés par le hasard. Il faut plusieurs centaines de paris pour que cette ` +
-          `courbe devienne informative.`;
-  } else if (biais < -0.04) {
-    cls = "mauvais";
-    txt = `<strong>Le modèle surestime ses probabilités de ${Math.abs(biais*100).toFixed(1)} points en moyenne.</strong> ` +
-          `C'est la cause la plus probable d'un backtest décevant : il croit voir de la valeur là où ` +
-          `il n'y en a pas. Relever le seuil d'edge minimum compenserait en partie ce biais.`;
-  } else if (biais > 0.04) {
-    cls = "bon";
-    txt = `<strong>Le modèle sous-estime ses probabilités de ${(biais*100).toFixed(1)} points.</strong> ` +
-          `Plus rare, et plutôt bon signe : ses value bets sont probablement conservateurs.`;
+  // ---------- chiffres clés
+  const n = D.n, pM = D.att / n, pY = D.w / n, pK = D.attK != null ? D.attK / n : null;
+  const ecart = pY - pM, bruit = Math.abs(D.z) < 2;
+  const desaccord = D.attK != null ? D.att - D.attK : 0;
+  const part = D.attK != null && desaccord > Math.max(2, D.sd) ? (D.w - D.attK) / desaccord : null;
+  const partSe = part != null ? D.sd / desaccord : null;
+  const cases = [
+    {k: "Réussite annoncée → réalisée", v: `${calP(pM)} <small>→</small> ${calP(pY)}`,
+      s: `<strong>${calFr(D.att)}</strong> gagnés attendus, <strong>${calFr(D.w)}</strong> obtenus sur ${calFr(n)} paris`},
+    {k: "Écart au modèle", v: calPt(ecart), cls: bruit ? "" : (ecart < 0 ? "neg" : "pos"),
+      s: bruit ? "dans la marge du hasard" : (ecart < 0 ? "trop optimiste, au-delà du hasard" : "prudent, au-delà du hasard"),
+      aide: `Différence entre la fréquence observée et la probabilité moyenne annoncée. Avec ${calFr(n)} paris, le hasard seul fait varier le nombre de gagnés d'environ ± ${calFr(1.96 * D.sd)} : l'écart observé vaut ${Math.abs(D.z).toFixed(1).replace(".", ",")} fois la marge habituelle (au-delà de 2, ce n'est plus le hasard).`},
+    {k: "Winamax annonçait", v: calP(pK), s: "cote Winamax, marge retirée"},
+  ];
+  if (part != null) {
+    const pc = Math.round(part * 100), mg = Math.round(1.96 * partSe * 100);
+    cases.push({k: "Avantage confirmé", v: `${pc < 0 ? "−" : ""}${Math.abs(pc)} %`, cls: part >= 0.5 ? "pos" : part <= 0 ? "neg" : "",
+      s: `± ${mg} points · 0 % = le marché avait raison, 100 % = le modèle`,
+      aide: "Sur ces paris, le modèle voyait plus de chances que Winamax. Cette case dit où la réalité est tombée entre les deux : 0 % si elle tombe sur le marché (avantage illusoire), 100 % si elle tombe sur le modèle (avantage entier)."});
   } else {
-    cls = "bon";
-    txt = `<strong>Calibration correcte</strong> (biais moyen ${(biais*100).toFixed(1)} points sur ${poids} paris). ` +
-          `Les probabilités annoncées correspondent à peu près à la réalité.`;
+    cases.push({k: "Avantage confirmé", v: "—", s: "modèle et marché presque d'accord sur ces paris"});
+  }
+  pgKpis(kz, cases);
+
+  // ---------- graphique
+  const G = D.groupes;
+  const petit = window.matchMedia("(max-width: 720px)").matches && !document.fullscreenElement;
+  const W = petit ? 360 : 640, H = petit ? 330 : 390, L = petit ? 54 : 56, B = 40, T = 14, R = 14;
+  const haut = Math.max(...G.map(g => Math.max(g.hi, g.pm, g.pk || 0)));
+  // graduations rondes (1, 2, 5, 10, 20 % …), 3 à 6 intervalles
+  const pas = [0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.25].find(p => haut * 1.06 / p <= 6) || 0.25;
+  const nPas = Math.max(3, Math.ceil(Math.min(1, haut * 1.06) / pas - 1e-9));
+  const max = Math.min(1, nPas * pas);
+  const X = p => L + p / max * (W - L - R), Y = p => H - B - p / max * (H - B - T);
+  let svg = "";
+  for (let i = 0; i * pas <= max + 1e-9; i++) {
+    const v = i * pas, lab = (v * 100).toFixed(pas < 0.01 || pas === 0.025 ? 1 : 0).replace(".", ",").replace(/,0$/, "") + " %";
+    svg += `<line x1="${X(v).toFixed(1)}" y1="${Y(0).toFixed(1)}" x2="${X(v).toFixed(1)}" y2="${Y(max).toFixed(1)}" class="chart-grid-line"/>
+      <line x1="${X(0).toFixed(1)}" y1="${Y(v).toFixed(1)}" x2="${X(max).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="chart-grid-line"/>
+      <text x="${X(v).toFixed(1)}" y="${(H - B + 16).toFixed(1)}" text-anchor="middle" class="chart-tip" fill="var(--ink-faint)">${lab}</text>
+      <text x="${(L - 8).toFixed(1)}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="chart-tip" fill="var(--ink-faint)">${lab}</text>`;
+  }
+  svg += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(max)}" y2="${Y(max)}" class="cal-diag"/>
+    <text x="${(X(max) - 6).toFixed(1)}" y="${(Y(0) - 8).toFixed(1)}" text-anchor="end" class="cal-zone">sous la diagonale : promet trop</text>
+    <text x="${(X(0) + 6).toFixed(1)}" y="${(Y(max) + 12).toFixed(1)}" class="cal-zone">au-dessus : prudent</text>`;
+  const maxN = Math.max(...G.map(g => g.n));
+  G.forEach((g, i) => {
+    const cx = X(g.pm), cy = Y(g.y), r = 4 + 6 * Math.sqrt(g.n / maxN);
+    const horsHasard = g.pm < g.lo || g.pm > g.hi;
+    svg += `<line x1="${cx.toFixed(1)}" y1="${Y(g.lo).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${Y(g.hi).toFixed(1)}" class="cal-ic"/>`;
+    if (g.pk != null) {
+      const kx = X(g.pk), s = 4.2;
+      svg += `<line x1="${kx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" class="cal-lien"/>
+        <path d="M${kx.toFixed(1)} ${(cy - s).toFixed(1)}L${(kx + s).toFixed(1)} ${cy.toFixed(1)}L${kx.toFixed(1)} ${(cy + s).toFixed(1)}L${(kx - s).toFixed(1)} ${cy.toFixed(1)}Z" class="cal-mkt" data-g="${i}"/>`;
+    }
+    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" class="cal-mod${horsHasard && g.y < g.pm ? " neg" : ""}" data-g="${i}"/>`;
+  });
+  svg += `<text x="${((L + W - R) / 2).toFixed(0)}" y="${H - 6}" text-anchor="middle" class="chart-tip" fill="var(--ink-dim)">Probabilité annoncée</text>
+    <text x="10" y="${((T + H - B) / 2).toFixed(0)}" text-anchor="middle" class="chart-tip" fill="var(--ink-dim)" transform="rotate(-90 10 ${((T + H - B) / 2).toFixed(0)})">Fréquence réelle</text>`;
+  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="cal-svg" role="img" aria-label="Calibration : ${calP(pM)} annoncé, ${calP(pY)} réalisé sur ${calFr(n)} paris">${svg}</svg>
+    <div class="dc-tooltip cal-tip" id="calTip" hidden></div>
+    <div class="cal-leg"><span><i class="m"></i>modèle (taille = nombre de paris)</span><span><i class="k"></i>Winamax, marge retirée</span><span><i class="i"></i>marge du hasard (95 %)</span><span><i class="d"></i>prévision parfaite</span></div>`;
+
+  // survol / toucher : groupe le plus proche
+  const svgEl = wrap.querySelector("svg"), tip = $("calTip");
+  const montrer = ev => {
+    const rect = svgEl.getBoundingClientRect();
+    const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left) * W / rect.width;
+    const py = ((ev.touches ? ev.touches[0].clientY : ev.clientY) - rect.top) * H / rect.height;
+    let best = -1, bd = 1e9;
+    G.forEach((g, i) => { const dx = X(g.pm) - px, dy = Y(g.y) - py, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } });
+    if (best < 0 || bd > 60 * 60) { cacher(); return; }
+    const g = G[best];
+    svgEl.querySelectorAll(".on").forEach(e => e.classList.remove("on"));
+    svgEl.querySelectorAll(`[data-g="${best}"]`).forEach(e => e.classList.add("on"));
+    const horsHasard = g.pm < g.lo || g.pm > g.hi;
+    tip.innerHTML = `<div class="dc-tip-head">Probas de ${calP(g.de)} à ${calP(g.a)}</div>
+      <div class="dc-tip-sub">${calFr(g.n)} paris</div>
+      <div class="dc-tip-row"><span>Le modèle annonçait</span><strong>${calP(g.pm)}</strong></div>
+      <div class="dc-tip-row"><span>Winamax annonçait</span><strong>${calP(g.pk)}</strong></div>
+      <div class="dc-tip-row"><span>Réalisé</span><strong class="${horsHasard ? (g.y < g.pm ? "neg" : "pos") : ""}">${calP(g.y)}</strong></div>
+      <div class="dc-tip-row"><span>Marge du hasard</span><strong>${calP(g.lo, 0)} – ${calP(g.hi, 0)}</strong></div>
+      <div class="dc-tip-note">${calFr(g.att)} gagnés attendus, <strong>${calFr(g.w)}</strong> obtenus · ${horsHasard ? (g.y < g.pm ? "le modèle promet trop" : "le modèle est prudent") : "écart dans la marge du hasard"}</div>`;
+    tip.hidden = false;
+    const wx = X(g.pm) * rect.width / W, wy = Y(g.y) * rect.height / H;
+    const gauche = wx + 14 + tip.offsetWidth > rect.width ? wx - 14 - tip.offsetWidth : wx + 14;
+    tip.style.left = Math.max(4, gauche) + "px";
+    tip.style.top = Math.max(4, Math.min(rect.height - tip.offsetHeight - 4, wy - tip.offsetHeight / 2)) + "px";
+  };
+  const cacher = () => { tip.hidden = true; svgEl.querySelectorAll(".on").forEach(e => e.classList.remove("on")); };
+  svgEl.addEventListener("mousemove", montrer); svgEl.addEventListener("mouseleave", cacher);
+  svgEl.addEventListener("touchstart", montrer, {passive: true}); svgEl.addEventListener("touchmove", montrer, {passive: true});
+
+  // ---------- verdict
+  let cls = "neutre", txt = "";
+  const quoi = D.cat ? `les paris « ${D.cat} »` : "ces paris";
+  if (bruit) txt = `<strong>Pas de défaut de calibration démontré.</strong> Le modèle annonçait ${calP(pM)}, il s'est réalisé ${calP(pY)} : sur ${calFr(n)} paris, un écart de ${calPt(ecart)} reste dans ce que le hasard produit.`;
+  else if (ecart < 0) { cls = "mauvais"; txt = `<strong>Le modèle est trop optimiste sur ${quoi}.</strong> Il annonçait ${calP(pM)}, il s'est réalisé ${calP(pY)} (${calFr(D.w)} gagnés pour ${calFr(D.att)} attendus) : l'écart dépasse nettement le hasard.`; }
+  else { cls = "bon"; txt = `<strong>Le modèle est prudent sur ${quoi}.</strong> Il annonçait ${calP(pM)}, il s'est réalisé ${calP(pY)} (${calFr(D.w)} gagnés pour ${calFr(D.att)} attendus).`; }
+  if (part != null) {
+    if (part <= 0) { cls = cls === "bon" ? "neutre" : "mauvais"; txt += ` Surtout, la réalité ne dépasse pas ce qu'annonçait Winamax (${calP(pK)}) : <strong>sur ces paris, le marché avait raison</strong>, l'avantage annoncé n'existe pas.`; }
+    else if (part >= 1.1) { if (cls !== "mauvais") cls = "bon"; txt += ` Face au marché (${calP(pK)}), la réalité dépasse même ce qu'annonçait le modèle : <strong>son avantage s'est confirmé en entier, et au-delà</strong>.`; }
+    else if (part >= 0.8) { if (cls !== "mauvais") cls = "bon"; txt += ` Face au marché (${calP(pK)}), la réalité donne raison au modèle : <strong>environ ${Math.round(part * 100)} % de son avantage annoncé s'est confirmé</strong>.`; }
+    else txt += ` Face au marché (${calP(pK)}), la réalité se place entre les deux : <strong>environ ${Math.round(part * 100)} % de l'avantage annoncé s'est confirmé</strong>, le reste était de l'optimisme.`;
+    // le surplus sur le marché est-il démontré ? (gagnés obtenus − attendus par le marché, rapporté à la marge du hasard)
+    if (part > 0 && part * desaccord < 1.96 * D.sd) txt += ` Attention : ce surplus sur le marché reste dans la marge du hasard (± ${Math.round(1.96 * partSe * 100)} points sur ce pourcentage), il n'est pas encore démontré.`;
+    else if (part > 0) txt += ` Ce surplus sur le marché dépasse la marge du hasard.`;
+  }
+  if (CAL_SRC === "filtres") txt += ` <span class="cal-note">Ces paris ont été retenus parce que le modèle y voit plus que le marché : sur une telle sélection, il paraît presque toujours un peu optimiste.</span>`;
+  if (D.llM != null && D.llK != null) {
+    const mieux = D.llM < D.llK;
+    txt += `<p class="cal-note">Score de prévision (perte logarithmique, plus bas = meilleur) : modèle ${D.llM.toFixed(4).replace(".", ",")}, Winamax ${D.llK.toFixed(4).replace(".", ",")} — ${mieux ? "le modèle prévoit mieux que le marché sur cet ensemble" : "le marché prévoit mieux que le modèle sur cet ensemble"}.</p>`;
   }
   vb.className = "verdict-box " + cls;
   vb.innerHTML = txt;
   vb.style.display = "";
+
+  // ---------- tableau
+  if (tz) {
+    // annoncé au-dessus de la marge du hasard = le modèle promet trop ; en dessous = il est prudent
+    const badge = g => (g.pm > g.hi) ? '<span class="cal-badge neg">promet trop</span>' : (g.pm < g.lo) ? '<span class="cal-badge pos">prudent</span>' : '<span class="cal-badge ok">dans le hasard</span>';
+    tz.innerHTML = `<table class="cal-table"><thead><tr><th>Proba annoncée</th><th>Paris</th><th>Modèle</th><th>Winamax</th><th>Réalisé</th><th>Marge du hasard</th><th>Gagnés attendus → obtenus</th><th></th></tr></thead><tbody>`
+      + G.map(g => `<tr><td>${calP(g.de)} – ${calP(g.a)}</td><td data-label="Paris">${calFr(g.n)}</td><td data-label="Modèle"><strong>${calP(g.pm)}</strong></td><td data-label="Winamax">${calP(g.pk)}</td>`
+        + `<td data-label="Réalisé"><strong>${calP(g.y)}</strong></td><td data-label="Marge du hasard">${calP(g.lo, 0)} – ${calP(g.hi, 0)}</td><td data-label="Gagnés attendus → obtenus">${calFr(g.att)} → ${calFr(g.w)}</td><td data-label="Verdict">${badge(g)}</td></tr>`).join("")
+      + `</tbody><tfoot><tr><td>Ensemble</td><td data-label="Paris">${calFr(n)}</td><td data-label="Modèle">${calP(pM)}</td><td data-label="Winamax">${calP(pK)}</td><td data-label="Réalisé">${calP(pY)}</td><td data-label="Marge du hasard">${calP(Math.max(0, pM - 1.96 * D.sd / n), 0)} – ${calP(pM + 1.96 * D.sd / n, 0)} attendu</td><td data-label="Gagnés attendus → obtenus">${calFr(D.att)} → ${calFr(D.w)}</td><td></td></tr></tfoot></table>`
+      + `<p class="cal-note">Groupes de même taille, rangés par probabilité annoncée. Issue réelle du match (sans la garantie « 2 buts d'écart »). Lecture du modèle et réglages de la page appliqués.</p>`;
+  }
 }
+(function initCalibration() {
+  const grp = $("calSrc");
+  if (grp) grp.addEventListener("click", e => {
+    const b = e.target.closest("[data-cal-src]");
+    if (!b || b.dataset.calSrc === CAL_SRC) return;
+    CAL_SRC = b.dataset.calSrc;
+    grp.querySelectorAll("[data-cal-src]").forEach(x => { const on = x === b; x.classList.toggle("is-active", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
+    drawCalibration();
+  });
+  if ($("calCat")) $("calCat").addEventListener("change", drawCalibration);
+})();
 
 function drawParCote() {
   const wrap = $("btCoteWrap");
