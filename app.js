@@ -437,6 +437,72 @@ function histMinimum(prefixe) {
   const v = sur !== null ? parseInt(sur, 10) : el ? parseInt(el.value, 10) : 0;
   return Number.isFinite(v) && v > 0 ? v : 0;
 }
+// ---------------------------------------------------------------------------------------------------------
+// VARIABLES EXPÉRIMENTALES (29/11/2026) : filtres désactivés par défaut, pour tester des pistes (bloc replié
+// sous « Historique minimum », mêmes réglages sur les deux pages). Buts attendus et équilibre (score exact),
+// repos et retour de trêve (calendrier reconstitué par calRepos), saison / équipe nouvelle / forme (champ
+// « cal » écrit par wina_wizard.py, voir _CalendrierCompetitions). Un pari dont la valeur est inconnue ne
+// passe pas un filtre actif (même règle que l'historique minimum).
+// ---------------------------------------------------------------------------------------------------------
+const VX_DEFS = [
+  {id: "LamTot", fam: "vxButs", court: "Buts attendus", cat: "Score exact", sens: "max",
+   val: r => (r.lam_home != null && r.lam_away != null) ? r.lam_home + r.lam_away : null},
+  {id: "LamEcart", fam: "vxButs", court: "Écart de buts attendus", cat: "Score exact", sens: "max",
+   val: r => (r.lam_home != null && r.lam_away != null) ? Math.abs(r.lam_home - r.lam_away) : null},
+  {id: "Repos", fam: "vxCal", court: "Repos minimum", sens: "min",
+   val: r => { const c = typeof calRepos === "function" ? calRepos(r) : null; return (c && c.dom && c.ext && c.dom.repos != null && c.ext.repos != null) ? Math.min(c.dom.repos, c.ext.repos) : null; }},
+  {id: "Treve", fam: "vxCal", court: "Retour de trêve", sens: "choix",
+   val: r => { const c = typeof calRepos === "function" ? calRepos(r) : null; return (c && c.dom && c.ext) ? ((c.dom.retourTreve || c.ext.retourTreve) ? 1 : 0) : null; }},
+  {id: "Saison", fam: "vxSaison", py: true, court: "Matchs de la saison", sens: "min",
+   val: r => (r.cal && r.cal[0] != null && r.cal[1] != null) ? Math.min(r.cal[0], r.cal[1]) : null},
+  {id: "Nouveau", fam: "vxSaison", py: true, court: "Équipe nouvelle", sens: "choix",
+   val: r => (r.cal && r.cal[2] != null && r.cal[3] != null) ? ((r.cal[2] || r.cal[3]) ? 1 : 0) : null},
+  {id: "Forme", fam: "vxSaison", py: true, court: "Écart de forme", sens: "max",
+   val: r => (r.cal && r.cal[4] != null && r.cal[5] != null) ? Math.max(Math.abs(r.cal[4]), Math.abs(r.cal[5])) : null},
+];
+let VX_PY_MEMO = null;
+function vxPyDispo() {
+  if (VX_PY_MEMO === null) VX_PY_MEMO = !!((typeof WIZARD_DATA !== "undefined" && WIZARD_DATA.dc_backtest) || []).some(r => r.cal);
+  return VX_PY_MEMO;
+}
+function vxReglage(prefixe, d) {
+  const sur = btSurcharge(prefixe + "Vx" + d.id);
+  if (sur !== null) return sur;
+  const el = $(prefixe + "Vx" + d.id);
+  return el && !el.disabled ? el.value : "";
+}
+function vxActifs(prefixe) {
+  return VX_DEFS.map(d => ({d, s: vxReglage(prefixe, d)})).filter(x => x.s !== "" && x.s != null);
+}
+function vxPasse(actifs, r0) {
+  const r = (r0 && r0.orig) || r0;
+  for (const {d, s} of actifs) {
+    if (d.cat && r.categorie !== d.cat) continue;
+    const x = d.val(r);
+    if (x == null || Number.isNaN(x)) return false;
+    if (d.sens === "max" && x > parseFloat(s) + 1e-9) return false;
+    if (d.sens === "min" && x < parseFloat(s) - 1e-9) return false;
+    if (d.sens === "choix" && (s === "exclure" ? x !== 0 : x !== 1)) return false;
+  }
+  return true;
+}
+function vxTexte(prefixe, d, s) {
+  const el = $(prefixe + "Vx" + d.id), o = el && [...el.options].find(o => o.value === String(s));
+  return o ? o.textContent : String(s);
+}
+function vxAide(d) { const el = $("btVx" + d.id); return el ? el.title : ""; }
+function vxMajBloc() {
+  ["bt", "u"].forEach(p => {
+    const dispo = vxPyDispo();
+    VX_DEFS.forEach(d => { const el = $(p + "Vx" + d.id); if (el && d.py) el.disabled = !dispo; });
+    const note = $(p + "VxNote");
+    if (note) note.hidden = dispo;
+    const n = vxActifs(p).length, c = $(p + "VxCompte");
+    if (c) { c.textContent = n ? `${n} active${n > 1 ? "s" : ""}` : "désactivées"; c.classList.toggle("on", n > 0); }
+    const b = $(p + "VxBloc");
+    if (b && n && !b.open) b.open = true;
+  });
+}
 function passeHistMin(min, r) {
   return !min || ((r.n_hist_dom ?? -1) >= min && (r.n_hist_ext ?? -1) >= min);
 }
@@ -4639,6 +4705,7 @@ function renderUpcoming() {
   // Historique minimum (voir histMinimum) : même garde que la matrice.
   const histMinU = histMinimum("u");
   const histMinApplique = histDispo ? histMinU : 0;
+  const vxU = vxActifs("u");
 
   // Chaque pari reçoit ses valeurs recalculées selon le mode choisi, pour
   // que l'affichage (edge, espérance) corresponde bien au filtre appliqué.
@@ -4851,6 +4918,7 @@ function renderUpcoming() {
       if (histBucketKey(v.n_hist_ext) !== BT_HIST_SELECTION.ext) return false;
     }
     if (histMinApplique && !passeHistMin(histMinApplique, v)) return false;
+    if (vxU.length && !vxPasse(vxU, v)) return false;
     // Vide sauf cote saisie qui ne passe plus un critère : la carte reste alors affichée, en rouge.
     v.motifs_manuel = v.cote_manuelle != null ? echecs.map(e => e.texte) : [];
     return true;
@@ -6325,6 +6393,14 @@ cablerMenusDeroulants();
 if ($("btCbkSans")) $("btCbkSans").addEventListener("change", () => renderBacktest());
 lierCases("btExclSel", "uExclSel");
 lierFiltres("btHistMin", "uHistMin");
+// Variables expérimentales : synchronisées entre les deux pages, rendu à chaque changement.
+VX_DEFS.forEach(d => {
+  lierFiltres("btVx" + d.id, "uVx" + d.id);
+  const a = $("btVx" + d.id), b = $("uVx" + d.id);
+  if (a) a.addEventListener("change", () => { vxMajBloc(); renderBacktest(); });
+  if (b) b.addEventListener("change", () => { vxMajBloc(); renderUpcoming(); });
+});
+try { vxMajBloc(); } catch (e) { /* rien */ }
 
 // Mouvement de la cote / Plage de cotes : curseurs doubles indépendants des
 // <select> ci-dessus (deux <input type=range> par borne), synchronisés
@@ -7642,6 +7718,8 @@ function btFiltrerWinamax(opts) {
   // Historique minimum (commun avec « Paris à venir », voir histMinimum) :
   // sauté avec opts.sansHist, comme la case de la matrice.
   const histMin = opts.sansHist ? 0 : histMinimum("bt");
+  // Variables expérimentales actives (voir VX_DEFS).
+  const vxBt = vxActifs("bt");
   // Issues pariées incluses pour "Vainqueur du match" (Domicile/Nul/
   // Extérieur) — voir issuesVmCochees, filtre propre à cette catégorie.
   const issuesVm = issuesVmCochees("bt");
@@ -7858,6 +7936,7 @@ function btFiltrerWinamax(opts) {
     if (ligues && !ligues.has(ligueKey(r.pays, r.ligue))) return false;
     if (exclSel && estSelectionNationale(r.pays, r.ligue)) return false;
     if (histMin && !passeHistMin(histMin, r)) return false;
+    if (vxBt.length && !vxPasse(vxBt, r)) return false;
     if (f === "won" && !r.gagne) return false;
     if (f === "lost" && r.gagne) return false;
     if (pred === "accord" && r.prediction_accord !== "accord") return false;
@@ -7904,7 +7983,7 @@ function btFiltrerWinamax(opts) {
 function verdictsFiltresAvenir() {
   const ids = [
     "uDevig", "uAlpha", "uForces", "uSaison", "uAbs", "uRho", "uNiveau", "uDefense", "uAccord", "uPred", "uEnrichi", "uLoi", "uDedup", "uCalib",
-    "uExclSel", "uHistMin",
+    "uExclSel", "uHistMin", ...VX_DEFS.map(d => "uVx" + d.id),
     "uCoteMin", "uCoteMax", "uCoteMinNum", "uCoteMaxNum",
     "uMvtMin", "uMvtMax", "uMvtMinNum", "uMvtMaxNum",
   ];
@@ -8095,6 +8174,7 @@ function btFiltresGroupes() {
   if (lig.length) add(...Q, "Ligues", lig.length <= 2 ? lig.join(" · ") : `${lig.length} sélectionnées`, {title: lig.join(", ")});
   if (selectionsExclues("bt")) add(...Q, "Sélections nationales", "exclues", {title: "Ligue des Nations, qualifications, amicaux internationaux… écartés"});
   if (histMinimum("bt")) add(...Q, "Historique minimum", `${histMinimum("bt")} matchs par équipe`, {title: "À domicile pour celle qui reçoit, à l'extérieur pour celle qui se déplace"});
+  vxActifs("bt").forEach(({d, s}) => add(...Q, d.court, vxTexte("bt", d, s), {title: vxAide(d)}));
   if (BT_HIST_SELECTION) add(...Q, "Historique", `dom. ${BT_HIST_SELECTION.dom} · ext. ${BT_HIST_SELECTION.ext}`);
 
   const od = coteBornesActives("bt");
@@ -8236,6 +8316,7 @@ function renderBtActiveFilters(rowsFiltrees) {
     add("Historique minimum", `${histMinimum("bt")} matchs par équipe`,
       "Les deux équipes ont au moins ce nombre de matchs dans leur compétition : à domicile pour celle qui reçoit, à l'extérieur pour celle qui se déplace");
   }
+  vxActifs("bt").forEach(({d, s}) => add(d.court, vxTexte("bt", d, s), vxAide(d)));
 
   const odds = coteBornesActives("bt");
   if (odds.actif) {
@@ -12596,6 +12677,18 @@ const LIBRE_VARIABLES = {
   treveInt: {nom: "Trêve internationale", groupe: "Calendrier",
     groupes: () => [{k: "non", label: "Hors retour de trêve"}, {k: "oui", label: "Retour de trêve (≤ 5 j)"}],
     cle: r => { const c = calRepos(r); if (!c || !c.dom || !c.ext) return null; return (c.dom.retourTreve || c.ext.retourTreve) ? "oui" : "non"; }},
+  // 29/11/2026 : variables de saison et de forme (champ « cal », voir VX_DEFS ; vides tant que wina_wizard.py ne les a pas écrites)
+  saisonMj: Object.assign({nom: "Matchs joués cette saison (plus petit des 2)", groupe: "Calendrier"}, libreTranches([
+    {k: "s0", lo: -Infinity, hi: 3, label: "0 à 2"}, {k: "s1", lo: 3, hi: 6, label: "3 à 5"},
+    {k: "s2", lo: 6, hi: 10, label: "6 à 9"}, {k: "s3", lo: 10, hi: Infinity, label: "10 et +"}],
+    r0 => VX_DEFS[4].val(r0.orig || r0))),
+  equipeNouvelle: {nom: "Équipe nouvelle dans la compétition", groupe: "Calendrier",
+    groupes: () => [{k: "non", label: "Non"}, {k: "oui", label: "Oui (promue ou reléguée)"}],
+    cle: r0 => { const x = VX_DEFS[5].val(r0.orig || r0); return x == null ? null : (x ? "oui" : "non"); }},
+  ecartForme: Object.assign({nom: "Écart forme récente / niveau de fond", groupe: "Modèle"}, libreTranches([
+    {k: "f0", lo: -Infinity, hi: 0.5, label: "moins de 0,5 but/match"}, {k: "f1", lo: 0.5, hi: 1, label: "0,5 à 1"},
+    {k: "f2", lo: 1, hi: 1.5, label: "1 à 1,5"}, {k: "f3", lo: 1.5, hi: Infinity, label: "1,5 et plus"}],
+    r0 => VX_DEFS[6].val(r0.orig || r0))),
   butsAtt: Object.assign({nom: "Buts attendus du match", groupe: "Modèle"}, libreTranches([
     {k: "b0", lo: -Infinity, hi: 2.2, label: "moins de 2,2"}, {k: "b1", lo: 2.2, hi: 2.6, label: "2,2 à 2,6"},
     {k: "b2", lo: 2.6, hi: 3, label: "2,6 à 3"}, {k: "b3", lo: 3, hi: 3.5, label: "3 à 3,5"},
@@ -13525,11 +13618,12 @@ function renderFiabLigues() {
 // ---------------------------------------------------------------------------------------------------------
 // ROBUSTESSE DES RÉGLAGES (29/11/2026). Chaque réglage actif est décalé, un à la fois, les autres restant ceux
 // de la page (BT_SURCHARGE : btFiltered lit les valeurs surchargées sans toucher à l'écran). Verdict sur le
-// ROI : plateau (les voisins immédiats gardent au moins la moitié du ROI), pic isolé (aucun ne la garde),
+// GAIN EN EUROS (29/11 au soir, demande : « le plus important c'est de gagner de l'argent », un bon ROI sur
+// peu de paris ne suffit pas) : plateau (les voisins immédiats gardent au moins la moitié du gain), pic isolé (aucun ne la garde),
 // solide d'un seul côté. Calcul étalé (≈ 50 ms par rejeu) et seulement quand le panneau est visible ; résultat
 // mémorisé tant que les réglages de la page ne changent pas.
 // ---------------------------------------------------------------------------------------------------------
-let RB_MESURE = "roi", RB_RES = null, RB_SIG = "", RB_EN_COURS = 0;
+let RB_MESURE = "net", RB_RES = null, RB_SIG = "", RB_EN_COURS = 0;
 const rbPct = x => (x * 100).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " %";
 const rbNum = x => x.toLocaleString("fr-FR", {maximumFractionDigits: 2});
 function rbSignature() {
@@ -13580,6 +13674,14 @@ function rbReglages(cats) {
       L.push({titre: titre + " : plancher", sous: "moyenne des deux équipes", cur, vals: vals.map(v => ({v, lab: v <= FORCE_SLIDER_MIN ? "aucun" : "≥ " + rbNum(v), sur: {["bt" + champ + "Min"]: v}}))});
     }
   });
+  // Variables expérimentales actives : toutes les options de leur menu, « aucun » du côté qui relâche le filtre.
+  vxActifs("bt").forEach(({d, s}) => {
+    const el = $("btVx" + d.id);
+    if (!el) return;
+    let opts = [...el.options].map(o => ({v: o.value, lab: o.value === "" ? "aucun" : o.textContent.replace(/ au (plus|moins)$/, "").replace(/ (jours|matchs|but\/match)$/, "")}));
+    if (d.sens === "max") opts = opts.filter(o => o.v !== "").concat(opts.filter(o => o.v === ""));
+    L.push({titre: d.court + " (exp.)", sous: d.cat ? rfNomCat(d.cat) : "", cur: s, vals: opts.map(o => ({v: o.v, lab: o.lab, sur: {["btVx" + d.id]: o.v}}))});
+  });
   const co = coteBornesActives("bt");
   if (co.actif) {
     if (co.lo > COTE_SLIDER_MIN) {
@@ -13604,9 +13706,9 @@ function rbEvaluer(sur) {
 function rbVerdict(R) {
   const i = R.vals.findIndex(x => x.v === R.cur), c = R.vals[i] && R.vals[i].res;
   if (!c || c.n < 10) return {c: "ok", t: "trop peu de paris", o: 0};
-  if (c.roi <= 0) return {c: "neg", t: "réglage perdant", o: 3};
+  if (c.net <= 0) return {c: "neg", t: "réglage perdant", o: 3};
   const voisins = [R.vals[i - 1], R.vals[i + 1]].filter(Boolean).map(x => x.res);
-  const tient = x => x.n >= 5 && x.roi != null && x.roi >= 0.5 * c.roi;
+  const tient = x => x.n >= 5 && x.net >= 0.5 * c.net;
   const nTient = voisins.filter(tient).length;
   if (!voisins.length) return {c: "ok", t: "rien à comparer", o: 0};
   if (nTient === voisins.length) return {c: "pos", t: "plateau", o: 1};
@@ -13628,14 +13730,15 @@ function rbDessinerCarte(R, k) {
     svg += `<text class="rb-n" x="${(xx + w / 2).toFixed(1)}" y="${((v >= 0 ? y1 : Y(0)) - 4).toFixed(1)}" text-anchor="middle">${x.res.n}</text>`;
     svg += `<text class="rb-l${i === i0 ? " cur" : ""}" x="${(xx + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${x.lab}</text>`;
   });
-  const v = R.verdict, mieux = R.vals.filter((x, i) => i !== i0 && x.res.n >= 0.6 * cur.n && x.res.roi != null && cur.roi != null && x.res.roi > cur.roi + Math.max(0.3, 0.5 * Math.abs(cur.roi)));
+  // « gagne nettement plus » : au moins 25 % de gain en plus sur le passé (et 20 € au moins)
+  const v = R.verdict, mieux = R.vals.filter((x, i) => i !== i0 && x.res.net > cur.net + Math.max(20, 0.25 * Math.abs(cur.net)));
   const txt = v.t === "plateau" ? "Les valeurs voisines donnent un résultat proche : ce réglage ne dépend pas d'un coup de chance."
     : v.t === "pic isolé" ? "Le résultat s'effondre dès qu'on bouge un peu ce réglage : il colle probablement au hasard du passé."
     : v.t === "solide d'un seul côté" ? "Le résultat tient d'un côté mais chute de l'autre : tu es au bord d'une falaise, garde une marge."
-    : v.t === "réglage perdant" ? "Avec ce réglage, le résultat est négatif." : "";
-  return `<article class="rb-carte"><header><h4>${R.titre}<small>${R.sous ? R.sous + " · " : ""}actuel : ${R.vals[i0].lab} · ROI ${cur.roi == null ? "—" : fmtPct(cur.roi)} sur ${cur.n} paris</small></h4><span class="cal-badge ${v.c}">${v.t}</span></header>
+    : v.t === "réglage perdant" ? "Avec ce réglage, tu perds de l'argent." : "";
+  return `<article class="rb-carte"><header><h4>${R.titre}<small>${R.sous ? R.sous + " · " : ""}actuel : ${R.vals[i0].lab} · ${blE(cur.net)} sur ${cur.n} paris (ROI ${cur.roi == null ? "—" : fmtPct(cur.roi)})</small></h4><span class="cal-badge ${v.c}">${v.t}</span></header>
     <div class="rb-zone"><svg class="rb-svg" viewBox="0 0 ${W} ${H}" data-k="${k}" role="img" aria-label="${R.titre} : résultats selon la valeur">${svg}</svg></div>
-    <p class="rb-txt">${txt}${mieux.length ? ` Une autre valeur (${mieux.map(x => x.lab).join(", ")}) fait nettement mieux sur le passé : à surveiller, pas à adopter d'office.` : ""}</p></article>`;
+    <p class="rb-txt">${txt}${mieux.length ? ` Une autre valeur (${mieux.map(x => x.lab).join(", ")}) aurait nettement plus rapporté sur le passé : à surveiller, pas à adopter d'office.` : ""}</p></article>`;
 }
 function rbAfficher() {
   const g = $("rbGrille");
@@ -13739,7 +13842,7 @@ function renderRobustesse(force) {
 // ---------------------------------------------------------------------------------------------------------
 let RF_RES = null, RF_JETON = 0, RF_AVANT = null, RF_DATE = "";
 try { RF_DATE = localStorage.getItem("ww_rf_date") || ""; } catch (e) { /* rien */ }
-const RF_OBJ_NOM = {prudent: "gain prudent", gain: "gain", roi: "ROI"};
+const RF_OBJ_NOM = {prudent: "gain prudent", gain: "gain en euros", roi: "ROI"};
 function rfSignature() {
   const cases = [...document.querySelectorAll(".btCatChk, .btLigueChk, .btIssueVmChk, .btScoreExChk")].map(b => b.checked ? 1 : 0).join("");
   return rbSignature() + "|" + cases;
@@ -13751,7 +13854,8 @@ const rfDateFr = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
 // Choix des variables (29/11/2026) : familles de réglages et catégories que la recherche a le droit de changer.
 const RF_FAMILLES = [["cat", "Catégories incluses"], ["btEdge", "Edge minimum"], ["btEvPos", "Espérance minimum"], ["btEvMax", "Espérance maximum"],
   ["btFiltreQueue", "Marchés de queue"], ["btEdgeDevigMax", "Edge dévigué maximum"], ["btProbaModele", "Probabilité modèle"],
-  ["hist", "Historique minimum"], ["mvt", "Mouvement de la cote"], ["cote", "Plage de cotes"], ["forces", "Forces attaque / défense"]];
+  ["hist", "Historique minimum"], ["mvt", "Mouvement de la cote"], ["cote", "Plage de cotes"], ["forces", "Forces attaque / défense"],
+  ["vxButs", "Buts attendus (exp.)"], ["vxCal", "Repos et trêve (exp.)"], ["vxSaison", "Saison et forme (exp.)"]];
 let RF_FAM_OFF = new Set(), RF_CAT_OFF = new Set();
 try {
   RF_FAM_OFF = new Set(JSON.parse(localStorage.getItem("ww_rf_fam_off") || "[]"));
@@ -13760,6 +13864,7 @@ try {
 // Famille et catégorie d'un changement (catégorie null = réglage commun à toutes).
 function rfFamille(v) {
   if (v.cle.startsWith("cat:")) return {fam: "cat", cat: v.cle.slice(4)};
+  if (v.cle.startsWith("btVx")) { const d = VX_DEFS.find(x => "btVx" + x.id === v.cle); return {fam: d ? d.fam : "?", cat: d && d.cat ? d.cat : null}; }
   if (v.cle === "btHistMin") return {fam: "hist", cat: null};
   if (/^btMvt(Min|Max)$/.test(v.cle)) return {fam: "mvt", cat: null};
   if (/^btCote(Min|Max)$/.test(v.cle)) return {fam: "cote", cat: null};
@@ -13842,6 +13947,13 @@ function rfVariantesToutes(S) {
       const cur = String(histMinimum("bt")), oc = [...h.options].find(o => o.value === cur);
       [...h.options].forEach(o => { if (o.value !== cur) add("btHistMin", "Historique minimum", oc ? rfOpt(oc) : cur, rfOpt(o), {btHistMin: o.value}); });
     }
+    // Variables expérimentales (VX_DEFS) : toutes les options de leur menu
+    VX_DEFS.forEach(d => {
+      const el = $("btVx" + d.id);
+      if (!el || el.disabled || (d.cat && !cats.includes(d.cat))) return;
+      const cur = vxReglage("bt", d), oc = [...el.options].find(o => o.value === cur);
+      [...el.options].forEach(o => { if (o.value !== cur) add(el.id, d.court + (d.cat ? " · " + rfNomCat(d.cat) : ""), oc ? rfOpt(oc) : cur, rfOpt(o), {[el.id]: o.value}); });
+    });
     // Mouvement de la cote
     const mv = mvtBornesActives("bt");
     const fm = v => v <= MVT_SLIDER_MIN || v >= MVT_SLIDER_MAX ? "aucune" : (v > 0 ? "+" : v < 0 ? "−" : "") + rbNum(Math.abs(v)) + " pt";
@@ -20589,6 +20701,8 @@ const FX_ONGLETS = [
   {id: "cotes", titre: "Cotes", ids: ["CoteMin", "MvtMin", "Moment", "CoteJouee", "CoteJoueePortee", "CoteJoueeManque"]},
   {id: "types", titre: "Par type de pari"},
   {id: "sites", titre: "Autres sites"},
+  {id: "exp", titre: "Expérimental", ids: ["VxLamTot", "VxLamEcart", "VxRepos", "VxTreve", "VxSaison", "VxNouveau", "VxForme"],
+   intro: "Pistes à tester, toutes désactivées par défaut (29/11/2026). Elles s'essaient aussi dans DC rétrospectif v2 › Recherche de filtres et Robustesse des réglages. Les alertes téléphone ne les appliquent pas."},
   {id: "modele", titre: "Modèle (avancé)", ids: ["Alpha", "Forces", "Defense", "Accord", "Abs", "Rho", "Niveau", "Saison", "Mise", "Mise2", "Devig", "Enrichi", "Loi", "Dedup", "Calib", "Pred"]},
 ];
 // Réglages partagés entre les deux pages (d'après les notes d'origine des panneaux).
@@ -20633,6 +20747,8 @@ function fxInitPanneau(cfg) {
     grille(onglet).appendChild(field); champs.push({field, onglet});
   };
   FX_ONGLETS.forEach(o => (o.ids || []).forEach(k => { const el = $(pref + k); if (el) ranger(el.closest(".field"), o.id, k); }));
+  FX_ONGLETS.forEach(o => { if (o.intro) page(o.id).querySelector(".fx-intro").textContent = o.intro; });
+  { const n = $(pref + "VxNote"); if (n && page("exp")) { n.classList.add("fx-note-vis"); page("exp").appendChild(n); } }
   // le reste des champs du bloc principal, sans en perdre aucun
   corps.querySelectorAll(".controls > .field, .slider-pair-row > .field").forEach(fd => {
     if (fd.closest(".cat-filter-block") || fd.closest(".cbk-filtres")) return;
