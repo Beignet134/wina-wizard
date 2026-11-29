@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261129134605">
+<link rel="stylesheet" href="style.css?v=20261129155031">
 </head>
 <body>
 <div class="topbar">
@@ -1654,7 +1654,7 @@
         <svg class="chev" viewBox="0 0 20 20" fill="none" width="18" height="18" aria-hidden="true"><path d="M5 8l5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </summary>
       <div class="panel-group-inner">
-        <details class="panel panel-foldable">
+        <details class="panel panel-foldable ww-retire">
       <summary class="panel-fold-summary"><h2><svg class="section-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5v13" stroke="currentColor" stroke-width="1.4"/><path d="M10 6.5h5M10 10h-4M10 13.5h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Performance par gamme de cotes <span class="hint">— où le modèle est-il fiable ?</span></h2>
       <span class="panel-fold-label" aria-hidden="true"></span>
       <svg class="panel-fold-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
@@ -1736,12 +1736,23 @@
         Vous réglez en regardant la première ; la seconde montre ce que <em>ce même réglage</em>
         aurait donné sur des paris qui n'ont jamais servi à le choisir.
       </p>
+      <div class="oos-ctrl">
+        <div class="jour-modes" id="oosMode" role="group" aria-label="Où couper">
+          <button type="button" class="jour-mode is-active" data-oos-mode="moitie" aria-pressed="true">Moitié des paris</button>
+          <button type="button" class="jour-mode" data-oos-mode="date" aria-pressed="false">À partir d'une date</button>
+        </div>
+        <div class="field oos-date" id="oosDateField" hidden>
+          <label for="oosDate">Début de la période de test</label>
+          <input type="date" id="oosDate">
+        </div>
+      </div>
+      <p class="muted oos-astuce" id="oosAstuce">Le vrai test commence le jour où tu as figé tes filtres actuels : choisis « À partir d'une date » et mets cette date. Avant, tu as pu régler en voyant les résultats ; après, non.</p>
       <div id="btOos"></div>
     
       </div>
     </details>
 
-<details class="panel panel-foldable">
+<details class="panel panel-foldable ww-retire">
       <summary class="panel-fold-summary"><h2><svg class="section-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 16c2-1 3-6 5-6s2 5 4 5 2-9 5-9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Binomiale négative : une loi plus fidèle que Poisson ?</h2>
       <span class="panel-fold-label" aria-hidden="true"></span>
       <svg class="panel-fold-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
@@ -1958,8 +1969,6 @@
         <div class="dv-g">Fiabilité du modèle</div>
         <button type="button" class="dv-l" data-dv="calib"><span>Calibration</span><small data-dv-n="calib"></small></button>
         <button type="button" class="dv-l" data-dv="oos"><span>Hors échantillon</span><small data-dv-n="oos"></small></button>
-        <button type="button" class="dv-l" data-dv="gamme"><span>Gamme de cotes</span><small data-dv-n="gamme"></small></button>
-        <button type="button" class="dv-l" data-dv="nb"><span>Binomiale négative</span><small data-dv-n="nb"></small></button>
         <button type="button" class="dv-l" data-dv="lect"><span>Lectures du modèle</span><small data-dv-n="lect"></small></button>
         <button type="button" class="dv-l" data-dv="fatigue"><span>Fatigue et calendrier</span><small data-dv-n="fatigue"></small></button>
       </nav>
@@ -3441,7 +3450,51 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129134809", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129134809", APP = "app.js?v=20261129134605";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129155107", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129155107", APP = "app.js?v=20261129155031";
+  /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
+     « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
+     exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
+  function deplierListe(c) {
+    var F = c.f, D = c.d || {}, L = c.l, n = L.length, out = new Array(n), dics = [], i, j;
+    for (i = 0; i < F.length; i++) {
+      var dd = [];
+      for (j = 0; j < F[i].length; j++) dd.push(Object.prototype.hasOwnProperty.call(D, F[i][j]) ? D[F[i][j]] : null);
+      dics.push(dd);
+    }
+    for (i = 0; i < n; i++) {
+      var r = L[i], cols = F[r[0]], dc = dics[r[0]], o = {};
+      for (j = 0; j < cols.length; j++) {
+        var v = r[j + 1];
+        o[cols[j]] = (dc[j] !== null && v !== null) ? dc[j][v] : v;
+      }
+      out[i] = o;
+    }
+    return out;
+  }
+  function deplierJournal(jr) {
+    var T = jr.__wwc_j, P = jr.paris || {};
+    for (var k in P) {
+      if (!Object.prototype.hasOwnProperty.call(P, k)) continue;
+      var e = P[k];
+      if (!e || !e.e || !e.e.length) continue;
+      for (var a = 0; a < e.e.length; a++) {
+        var ent = e.e[a];
+        for (var b = 0; b < ent.length; b++) if (typeof ent[b] === "number") ent[b] = T[ent[b]];
+      }
+    }
+    delete jr.__wwc_j;
+    return jr;
+  }
+  window.wwDeplierDonnees = function (D) {
+    if (!D || typeof D !== "object") return D;
+    for (var k in D) {
+      if (!Object.prototype.hasOwnProperty.call(D, k)) continue;
+      var v = D[k];
+      if (v && v.__wwc === 1) D[k] = deplierListe(v);
+      else if (v && v.__wwc_j) D[k] = deplierJournal(v);
+    }
+    return D;
+  };
   var bandeau = document.getElementById("chargementDonnees");
   var msg = document.getElementById("chgMsg"), barre = document.getElementById("chgBarre"), temps = document.getElementById("chgTemps");
   var debut = Date.now(), progres = 8, cible = 30;
@@ -3519,7 +3572,7 @@
       for (var i = 0; i < n; i++) octets[i] = bin.charCodeAt(i);
       bin = null;
       new Response(new Blob([octets]).stream().pipeThrough(new DecompressionStream("gzip"))).text()
-        .then(function (texte) { window.WIZARD_DATA = JSON.parse(texte); lancerApp(); })
+        .then(function (texte) { window.WIZARD_DATA = window.wwDeplierDonnees(JSON.parse(texte)); texte = null; lancerApp(); })
         .catch(complet);
     } catch (e) { complet(); }
   }
