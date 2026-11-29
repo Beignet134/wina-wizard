@@ -1645,6 +1645,48 @@ footer { margin-top: 3rem; color: var(--ink-faint); font-size: .76rem; text-alig
 .rb-svg .rb-l.cur { fill: var(--cyan); font-weight: 700; }
 .rb-svg .rb-n { font: 500 9px var(--font-mono); fill: var(--ink-faint); }
 @media (max-width: 720px) { .rb-grille { grid-template-columns: 1fr; } }
+/* Recherche de filtres (29/11/2026) */
+.rf-ctrl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1rem; margin-bottom: .5rem; }
+.rf-ctrl .field { margin: 0; min-width: 150px; }
+.rf-ctrl .rf-go { min-height: 38px; }
+.rf-periodes { font-size: .8rem; color: var(--ink-dim); margin: .2rem 0 .1rem; }
+.rf-periodes strong { color: var(--ink); font-weight: 600; }
+.rf-periodes .t { color: var(--violet); }
+.rf-etat { margin: .1rem 0 .8rem; min-height: 1.1em; }
+.rf-banniere { border: 1px solid rgba(244,192,103,.35); background: rgba(244,192,103,.07); color: var(--ink-dim); border-radius: 10px; padding: .55rem .8rem; font-size: .82rem; margin: 0 0 .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }
+.rf-banniere[hidden] { display: none; }
+.rf-banniere strong { color: var(--gold); }
+.rf-h { font-size: .95rem; font-weight: 600; color: var(--ink); margin: 1.3rem 0 .2rem; }
+.rf-sous { font-size: .8rem; margin: 0 0 .5rem; max-width: 76ch; }
+.rf-leg { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; font-size: .76rem; color: var(--ink-dim); margin: .2rem 0 .3rem; }
+.rf-leg span { display: inline-flex; align-items: center; gap: .4rem; }
+.rf-sw { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+.rf-sw.a { background: rgba(139,154,181,.55); }
+.rf-sw.t { background: var(--violet); }
+.rf-zone { position: relative; }
+.rf-svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.rf-svg .rf-a { fill: rgba(139,154,181,.55); }
+.rf-svg .rf-t { fill: var(--violet); }
+.rf-svg .rf-hit { fill: transparent; }
+.rf-svg .rf-grp.on .rf-hit { fill: rgba(255,255,255,.035); }
+.rf-svg .rf-v { font: 500 10px var(--font-mono); fill: var(--ink-dim); }
+.rf-svg .rf-x { font: 500 11px var(--font-body); fill: var(--ink-faint); }
+.rf-svg .rf-x.base { fill: var(--ink); font-weight: 600; }
+.rf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin: .8rem 0 .2rem; }
+.rf-actions .muted { font-size: .76rem; }
+.rf-table td.rf-chg, .rf-table th:nth-child(2) { text-align: left; }
+.rf-table td:first-child.rf-chg + td { white-space: nowrap; }
+.rf-chg { color: var(--ink); max-width: 360px; }
+.rf-chg small { display: block; color: var(--ink-faint); font-size: .72rem; }
+.rf-marge { display: block; color: var(--ink-faint); font-size: .7rem; font-weight: 400; }
+@media (max-width: 720px) {
+  .rf-ctrl .field { min-width: 0; flex: 1 1 45%; }
+  .rf-ctrl .rf-go { flex: 1 1 100%; }
+  .rf-table td.rf-chg { display: block; max-width: none; }
+  .rf-table td.rf-chg::before { display: none; }
+  .rf-chg small { margin-top: .1rem; }
+  .rf-marge { display: inline; margin-left: .3rem; }
+}
 /* Fiabilité par championnat (29/11/2026) */
 .fl-intro { margin: -.5rem 0 .9rem; font-size: .85rem; max-width: 76ch; }
 .fl-ctrl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1.1rem; margin-bottom: .8rem; }
