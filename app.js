@@ -387,6 +387,8 @@ function appliquerNb(rows, actif) {
 // est traite comme "toutes" : afficher zero pari quand l'utilisateur
 // decoche tout serait une impasse, et laisserait croire a un bug.
 function categoriesCochees(prefixe) {
+  // Surcharge temporaire (page « Recherche de filtres ») : liste de catégories essayée sans toucher aux cases.
+  if (prefixe === "bt" && BT_SURCHARGE && Array.isArray(BT_SURCHARGE.__cats)) return BT_SURCHARGE.__cats.slice();
   const boites = document.querySelectorAll("." + prefixe + "CatChk");
   if (!boites.length) return null;                 // filtre absent
   const choisies = [...boites].filter(b => b.checked).map(b => b.value);
@@ -9485,6 +9487,7 @@ function renderBacktest() {
   renderOosValidation();
   try { renderFiabLigues(); } catch (e) { console.error("Fiabilité par championnat :", e); }
   try { renderRobustesse(); } catch (e) { console.error("Robustesse :", e); }
+  try { renderRecherche(); } catch (e) { console.error("Recherche de filtres :", e); }
   renderNbValidation();
   renderLecturesForces();
   renderLecturesSaison();
@@ -13726,6 +13729,374 @@ function renderRobustesse(force) {
     grp.querySelectorAll("[data-rb-mesure]").forEach(x => { const on = x === b; x.classList.toggle("is-active", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
     rbAfficher();
   });
+})();
+// ---------------------------------------------------------------------------------------------------------
+// RECHERCHE DE FILTRES (29/11/2026). Recherche pas à pas (« gloutonne ») : à chaque étape, tous les changements
+// d'un seul réglage sont rejoués (BT_SURCHARGE, rien ne bouge à l'écran) et on garde celui qui améliore le plus
+// l'objectif sur la période d'APPRENTISSAGE seulement. La période de TEST n'intervient jamais dans le choix :
+// elle juge. Écart en test = gain des paris ajoutés − gain des paris retirés ; marge du hasard = écart type de
+// cette somme à cotes justes (variance m²(c − 1) par pari), donc indépendante de ce qui s'est passé.
+// ---------------------------------------------------------------------------------------------------------
+let RF_RES = null, RF_JETON = 0, RF_AVANT = null, RF_DATE = "";
+try { RF_DATE = localStorage.getItem("ww_rf_date") || ""; } catch (e) { /* rien */ }
+const RF_OBJ_NOM = {prudent: "gain prudent", gain: "gain", roi: "ROI"};
+function rfSignature() {
+  const cases = [...document.querySelectorAll(".btCatChk, .btLigueChk, .btIssueVmChk, .btScoreExChk")].map(b => b.checked ? 1 : 0).join("");
+  return rbSignature() + "|" + cases;
+}
+const rfNomCat = c => c === "Vainqueur du match" ? "Vainqueur" : c;
+const rfOpt = o => o.textContent.replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+const rfDateFr = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? `${m[3]}/${m[2]}` : iso; };
+// Tous les changements d'un seul réglage possibles depuis l'état S (surcharges déjà retenues).
+function rfVariantes(S) {
+  const V = [], add = (cle, quoi, de, vers, delta) => V.push({cle, quoi, de, vers, delta});
+  BT_SURCHARGE = S;
+  try {
+    const tous = [...document.querySelectorAll(".btCatChk")].map(b => b.value);
+    const cats = categoriesCochees("bt") || tous.slice();
+    // Catégories
+    tous.forEach(c => {
+      const dedans = cats.includes(c);
+      if (dedans && cats.length < 2) return;
+      add("cat:" + c, "Catégorie " + rfNomCat(c), dedans ? "incluse" : "écartée", dedans ? "écartée" : "incluse",
+          {__cats: dedans ? cats.filter(x => x !== c) : tous.filter(x => x === c || cats.includes(x))});
+    });
+    // Menus propres à chaque catégorie incluse : toutes leurs options
+    const MENUS = [["btEdge", "Edge minimum"], ["btEvPos", "Espérance minimum"], ["btEvMax", "Espérance maximum"],
+                   ["btFiltreQueue", "Marchés de queue"], ["btEdgeDevigMax", "Edge dévigué maximum"], ["btProbaModele", "Probabilité modèle (Domicile)"]];
+    cats.forEach(c => MENUS.forEach(([base, nom]) => {
+      const el = $(idCat(base, c));
+      if (!el || el.tagName !== "SELECT" || el.id === base) return;
+      const cur = valCat(base, c, el.value), oc = [...el.options].find(o => o.value === cur);
+      [...el.options].forEach(o => { if (o.value !== cur) add(el.id, `${nom} · ${rfNomCat(c)}`, oc ? rfOpt(oc) : cur, rfOpt(o), {[el.id]: o.value}); });
+    }));
+    // Historique minimum
+    const h = $("btHistMin");
+    if (h) {
+      const cur = String(histMinimum("bt")), oc = [...h.options].find(o => o.value === cur);
+      [...h.options].forEach(o => { if (o.value !== cur) add("btHistMin", "Historique minimum", oc ? rfOpt(oc) : cur, rfOpt(o), {btHistMin: o.value}); });
+    }
+    // Mouvement de la cote
+    const mv = mvtBornesActives("bt");
+    const fm = v => v <= MVT_SLIDER_MIN || v >= MVT_SLIDER_MAX ? "aucune" : (v > 0 ? "+" : v < 0 ? "−" : "") + rbNum(Math.abs(v)) + " pt";
+    [MVT_SLIDER_MIN, -3, -2, -1, -0.5, 0, 0.5, 1].filter(v => Math.abs(v - mv.lo) > 1e-9 && v <= mv.hi)
+      .forEach(v => add("btMvtMin", "Mouvement de la cote : minimum", fm(mv.lo), fm(v), {btMvtMin: v}));
+    [-0.5, 0, 0.5, 1, 2, 3, MVT_SLIDER_MAX].filter(v => Math.abs(v - mv.hi) > 1e-9 && v >= mv.lo)
+      .forEach(v => add("btMvtMax", "Mouvement de la cote : maximum", fm(mv.hi), fm(v), {btMvtMax: v}));
+    // Plage de cotes
+    const co = coteBornesActives("bt");
+    const fc = v => v <= COTE_SLIDER_MIN || v >= COTE_SLIDER_MAX ? "aucune" : rbNum(v);
+    [COTE_SLIDER_MIN, 1.5, 2, 2.5, 3, 4].filter(v => Math.abs(v - co.lo) > 1e-9 && v < co.hi)
+      .forEach(v => add("btCoteMin", "Cote minimum", fc(co.lo), fc(v), {btCoteMin: v}));
+    [4, 6, 8, 10, 15, 20, 30, 50, COTE_SLIDER_MAX].filter(v => Math.abs(v - co.hi) > 1e-9 && v > co.lo)
+      .forEach(v => add("btCoteMax", "Cote maximum", fc(co.hi), fc(v), {btCoteMax: v}));
+    // Forces attaque / défense (score exact)
+    if (cats.includes(CATEGORY_SCORE)) {
+      const fo = forcesSeBornes("bt");
+      [["att", "AttSe", "Attaque"], ["def", "DefSe", "Défense"]].forEach(([k, ch, nom]) => {
+        const b = fo[k];
+        const fl = v => v <= FORCE_SLIDER_MIN ? "aucun" : "≥ " + rbNum(v), fh = v => v >= FORCE_SLIDER_MAX ? "aucun" : "< " + rbNum(v);
+        [FORCE_SLIDER_MIN, 0.6, 0.7, 0.8, 0.9, 1].filter(v => Math.abs(v - b.lo) > 1e-9 && v < b.hi)
+          .forEach(v => add("bt" + ch + "Min", `${nom} · Score exact : plancher`, fl(b.lo), fl(v), {["bt" + ch + "Min"]: v}));
+        [0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.3, FORCE_SLIDER_MAX].filter(v => Math.abs(v - b.hi) > 1e-9 && v > b.lo)
+          .forEach(v => add("bt" + ch + "Max", `${nom} · Score exact : plafond`, fh(b.hi), fh(v), {["bt" + ch + "Max"]: v}));
+      });
+    }
+  } finally { BT_SURCHARGE = null; }
+  return V;
+}
+// Rejoue le filtre avec les surcharges S ; résultats séparés apprentissage (date < coupe) / test.
+function rfEvaluer(S, coupe) {
+  BT_SURCHARGE = S;
+  let rows;
+  try { rows = btFiltered(); } finally { BT_SURCHARGE = null; }
+  const P = [0, 1].map(() => ({n: 0, w: 0, net: 0, mise: 0, v0: 0})), tm = new Map();
+  rows.forEach(r => {
+    const m = btStakeFor(r), v = r.profit * m, p = P[r.date < coupe ? 0 : 1];
+    p.n++; p.net += v; p.mise += m; if (r.gagne) p.w++;
+    p.v0 += m * m * Math.max(0, (r.cote || 1) - 1);
+    if (r.date >= coupe) tm.set(betKey(r) + "|" + r.categorie, {v, v0: m * m * Math.max(0, (r.cote || 1) - 1)});
+  });
+  P.forEach(p => { p.roi = p.mise ? p.net / p.mise : null; p.sd = Math.sqrt(p.v0); });
+  return {A: P[0], T: P[1], tm};
+}
+function rfObjectif(p, obj) {
+  if (!p.n) return -Infinity;
+  return obj === "roi" ? p.roi : obj === "gain" ? p.net : p.net - p.sd;
+}
+// Écart de gain en test entre deux jeux de paris (paris ajoutés − paris retirés) et sa marge du hasard.
+function rfEcart(tm, ref) {
+  let d = 0, n = 0, v0 = 0;
+  tm.forEach((x, k) => { if (!ref.has(k)) { d += x.v; n++; v0 += x.v0; } });
+  ref.forEach((x, k) => { if (!tm.has(k)) { d -= x.v; n++; v0 += x.v0; } });
+  return {d, n, se: Math.sqrt(v0)};
+}
+function rfCoupeDefaut(rows) {
+  if (RF_DATE) return RF_DATE;
+  if (typeof OOS_MODE !== "undefined" && OOS_MODE === "date" && OOS_DATE) return OOS_DATE;
+  const d = rows.map(r => r.date).sort();
+  return d.length ? d[Math.floor(d.length / 2)] : "";
+}
+function rfPeriodes(rows, coupe) {
+  const el = $("rfPeriodes");
+  if (!el) return;
+  const a = rows.filter(r => r.date < coupe), t = rows.filter(r => r.date >= coupe);
+  const bornes = rr => { const d = rr.map(r => r.date).sort(); return d.length ? `${rfDateFr(d[0])} → ${rfDateFr(d[d.length - 1])}` : "aucun pari"; };
+  el.innerHTML = `Apprentissage : <strong>${bornes(a)}</strong> · ${a.length} paris &nbsp;·&nbsp; <span class="t">Test</span> : <strong>${bornes(t)}</strong> · ${t.length} paris <span class="muted">(avec tes réglages)</span>`;
+}
+function renderRecherche(force) {
+  const p = $("rfPanel");
+  if (!p) return;
+  const visible = p.offsetParent !== null && (p.open || window.WW_DV_SEC === "recherche");
+  if (!visible && !force) return;
+  let rows;
+  try { rows = btFiltered(); } catch (e) { return; }
+  const inp = $("rfDate");
+  if (inp && rows.length) {
+    const d = rows.map(r => r.date).sort();
+    inp.min = d[0]; inp.max = d[d.length - 1];
+    if (!inp.value) inp.value = rfCoupeDefaut(rows);
+  }
+  rfPeriodes(rows, inp && inp.value ? inp.value : rfCoupeDefaut(rows));
+  rfBanniere();
+}
+function rfBanniere() {
+  const b = $("rfBanniere");
+  if (!b) return;
+  const essai = RF_AVANT !== null;
+  const perime = RF_RES && !essai && RF_RES.sig !== rfSignature();
+  if (essai) {
+    b.innerHTML = `<span><strong>Essai en cours :</strong> la page affiche les réglages trouvés par la recherche. Recharger la page remet les tiens.</span><button type="button" class="btn" data-rf-revenir>Revenir à mes réglages</button>`;
+  } else if (perime) {
+    b.innerHTML = `<span><strong>Tes réglages ont changé</strong> depuis cette recherche : les résultats ci-dessous partent des anciens. Relance la recherche.</span>`;
+  }
+  b.hidden = !(essai || perime);
+  if ($("rfRevenir")) $("rfRevenir").hidden = !essai;
+  if ($("rfEssayer")) $("rfEssayer").disabled = essai || perime || !RF_RES || !RF_RES.etapes.length;
+}
+function rfLancer() {
+  const bouton = $("rfLancer"), etat = $("rfEtat");
+  if (RF_JETON && bouton.dataset.enCours === "1") {           // second clic : arrêter
+    RF_JETON++; bouton.dataset.enCours = ""; bouton.textContent = "Lancer la recherche";
+    etat.textContent = "Recherche arrêtée."; return;
+  }
+  if (RF_AVANT !== null) { etat.textContent = "Reviens d'abord à tes réglages pour relancer une recherche."; return; }
+  let rows0;
+  try { rows0 = btFiltered(); } catch (e) { return; }
+  const coupe = ($("rfDate") && $("rfDate").value) || rfCoupeDefaut(rows0);
+  const obj = $("rfObjectif").value, frac = parseFloat($("rfMinParis").value), max = parseInt($("rfMax").value, 10);
+  const res = {coupe, obj, frac, max, sig: rfSignature(), etapes: [], pistes: [], nEval: 1, t0: performance.now()};
+  res.base = rfEvaluer({}, coupe);
+  if (res.base.A.n < 20 || res.base.T.n < 10) {
+    etat.textContent = `Pas assez de paris de chaque côté de la coupure (${res.base.A.n} en apprentissage, ${res.base.T.n} en test) : déplace la date.`;
+    return;
+  }
+  const nMin = Math.max(20, Math.ceil(frac * res.base.A.n));
+  const jeton = ++RF_JETON;
+  bouton.dataset.enCours = "1"; bouton.textContent = "Arrêter";
+  let S = {}, courant = res.base, file = rfVariantes(S), k = 0;
+  const pas = () => {
+    if (jeton !== RF_JETON) return;
+    const t0 = performance.now();
+    while (k < file.length && performance.now() - t0 < 120) { file[k].res = rfEvaluer(Object.assign({}, S, file[k].delta), coupe); k++; res.nEval++; }
+    etat.textContent = `Étape ${res.etapes.length + 1} (sur ${max} au plus) · ${k} / ${file.length} changements essayés`;
+    if (k < file.length) { setTimeout(pas, 0); return; }
+    const o0 = rfObjectif(courant.A, obj);
+    file.forEach(x => { x.ok = x.res.A.n >= nMin; x.gain = rfObjectif(x.res.A, obj) - o0; });
+    if (!res.etapes.length)            // première passe : chaque changement seul, par rapport à tes réglages
+      res.pistes = file.filter(x => x.ok && x.gain > 0).map(x => ({quoi: x.quoi, de: x.de, vers: x.vers, gain: x.gain, A: x.res.A, T: x.res.T, e: rfEcart(x.res.tm, res.base.tm)}))
+        .sort((a, b) => b.gain - a.gain);
+    const seuil = Math.max(1e-6, 0.01 * Math.abs(o0));
+    const best = file.filter(x => x.ok && x.gain > seuil).sort((a, b) => b.gain - a.gain)[0];
+    if (best) {
+      S = Object.assign({}, S, best.delta);
+      res.etapes.push({quoi: best.quoi, de: best.de, vers: best.vers, S, A: best.res.A, T: best.res.T, tm: best.res.tm,
+                       eBase: rfEcart(best.res.tm, res.base.tm), ePrec: rfEcart(best.res.tm, courant.tm)});
+      courant = best.res;
+    }
+    if (best && res.etapes.length < max) { file = rfVariantes(S); k = 0; setTimeout(pas, 0); return; }
+    // terminé
+    bouton.dataset.enCours = ""; bouton.textContent = "Relancer la recherche";
+    res.duree = performance.now() - res.t0;
+    res.etapes.forEach(e => { delete e.tm; });
+    RF_RES = res;
+    etat.textContent = `${res.nEval} variantes rejouées en ${(res.duree / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 1})} s.`;
+    rfAfficher();
+  };
+  etat.textContent = "Recherche…";
+  setTimeout(pas, 30);
+}
+function rfAfficher() {
+  const R = RF_RES;
+  if (!R) return;
+  const B = R.base, F = R.etapes.length ? R.etapes[R.etapes.length - 1] : null;
+  const pc = x => x == null ? "—" : fmtPct(x);
+  const ecTxt = e => `<span>${blE(e.d)}<span class="rf-marge">marge du hasard ± ${Math.round(1.96 * e.se).toLocaleString("fr-FR")} €</span></span>`;
+  const tiennent = R.pistes.filter(p => p.e.n && p.e.d > 0).length, jugees = R.pistes.filter(p => p.e.n).length;
+  const kp = [
+    {k: "Tes réglages en test", v: pc(B.T.roi), s: `${B.T.n} paris · ${blE(B.T.net)}`, cls: B.T.roi >= 0 ? "pos" : "neg"},
+    F ? {k: "Réglages trouvés en test", v: pc(F.T.roi), s: `${F.T.n} paris · ${blE(F.T.net)}`, cls: F.T.roi >= 0 ? "pos" : "neg"}
+      : {k: "Réglages trouvés", v: "aucun", s: "rien ne fait mieux en apprentissage"},
+    F ? {k: "Écart en test", v: blE(F.eBase.d), s: `marge du hasard ± ${Math.round(1.96 * F.eBase.se).toLocaleString("fr-FR")} €`, cls: F.eBase.d > 0 ? "pos" : F.eBase.d < 0 ? "neg" : ""} : null,
+    {k: "Pistes qui tiennent en test", v: jugees ? `${tiennent} / ${jugees}` : "—", s: "parmi celles qui améliorent l'apprentissage"},
+  ].filter(Boolean);
+  pgKpis($("rfKpis"), kp);
+
+  // ---------- verdict
+  const vb = $("rfVerdict");
+  let cls = "neutre", txt;
+  const objNom = RF_OBJ_NOM[R.obj];
+  if (!F) {
+    cls = "bon";
+    txt = `<strong>Tes réglages sont déjà les meilleurs de la grille sur l'apprentissage</strong> (${objNom}, en gardant au moins ${Math.round(R.frac * 100)} % des paris). Aucun changement d'un seul réglage ne fait mieux.`;
+  } else if (F.T.n < 20) {
+    txt = `<strong>Période de test trop courte pour juger</strong> : ${F.T.n} paris seulement avec les réglages trouvés. Avance la date de début du test.`;
+  } else if (F.eBase.d > 1.96 * F.eBase.se) {
+    cls = "bon";
+    txt = `<strong>Les réglages trouvés font mieux en test, au-delà du hasard.</strong> ${blE(F.eBase.d)} sur des paris que la recherche n'a jamais vus (marge du hasard ± ${Math.round(1.96 * F.eBase.se)} €). Piste sérieuse : garde-la à l'œil quelques semaines avant d'en faire ton réglage.`;
+  } else if (F.eBase.d > 0) {
+    txt = `<strong>Mieux en test, mais dans la marge du hasard.</strong> ${blE(F.eBase.d)} en test, pour une marge de ± ${Math.round(1.96 * F.eBase.se)} € : rien n'est démontré. Pas de raison de changer tes réglages pour l'instant.`;
+  } else {
+    cls = "mauvais";
+    txt = `<strong>L'amélioration ne tient pas en test.</strong> La recherche gagne ${blE(F.A.net - B.A.net)} sur l'apprentissage, mais ${blE(F.eBase.d)} sur la période de test : elle a collé au passé. Garde tes réglages.`;
+  }
+  if (F) {
+    const faibles = R.etapes.map((e, i) => e.ePrec.n && e.ePrec.d <= 0 ? i + 1 : 0).filter(Boolean);
+    if (faibles.length && faibles.length < R.etapes.length)
+      txt += ` L'étape ${faibles.join(", ")} n'apporte rien en test : ${faibles.length > 1 ? "ces changements sont" : "ce changement est"} le plus suspect.`;
+  }
+  if (jugees >= 6 && tiennent / jugees >= 0.35 && tiennent / jugees <= 0.65)
+    txt += ` <span class="muted">Sur les pistes prises une à une, à peu près une sur deux tient en test : c'est ce que donnerait le hasard.</span>`;
+  vb.className = "verdict-box " + cls; vb.innerHTML = txt; vb.style.display = "";
+
+  // ---------- étapes
+  $("rfResultats").hidden = false;
+  const G = [{lab: "Tes réglages", quoi: "Tes réglages", A: B.A, T: B.T, e: null}].concat(R.etapes.map((e, i) => ({lab: "Étape " + (i + 1), quoi: e.quoi, de: e.de, vers: e.vers, A: e.A, T: e.T, e: e.ePrec, eb: e.eBase})));
+  rfDessiner(G);
+  const lignes = G.map((g, i) => `<tr>
+      <td>${i ? "Étape " + i : "Départ"}</td>
+      <td data-label="Changement" class="rf-chg">${i ? `${g.quoi}<small>${g.de} → <strong>${g.vers}</strong></small>` : "tes réglages actuels"}</td>
+      <td data-label="Apprentissage"><span><strong class="${g.A.roi >= 0 ? "pos" : "neg"}">${pc(g.A.roi)}</strong> · ${g.A.n} p</span></td>
+      <td data-label="Test"><span><strong class="${g.T.roi >= 0 ? "pos" : "neg"}">${pc(g.T.roi)}</strong> · ${g.T.n} p</span></td>
+      <td data-label="Apport en test">${g.e ? (g.e.n ? ecTxt(g.e) : "mêmes paris") : "—"}</td></tr>`).join("");
+  $("rfEtapes").innerHTML = `<table class="cal-table rf-table"><thead><tr><th>Étape</th><th>Changement</th><th>Apprentissage</th><th>Test</th><th>Apport en test</th></tr></thead><tbody>${lignes}</tbody></table>`;
+  $("rfActions").hidden = !R.etapes.length;
+
+  // ---------- pistes une à une
+  const P = R.pistes;
+  $("rfPistesSous").innerHTML = P.length
+    ? `Chaque changement essayé seul, à partir de tes réglages, classé par ce qu'il apporte en apprentissage (${objNom}). ${P.length} amélior${P.length > 1 ? "ent" : "e"} l'apprentissage ; ${tiennent} ${tiennent > 1 ? "tiennent" : "tient"} aussi en test.`
+    : "Aucun changement d'un seul réglage n'améliore l'apprentissage.";
+  const badge = e => !e.n ? `<span class="cal-badge ok">mêmes paris en test</span>`
+    : e.d > 1.96 * e.se ? `<span class="cal-badge pos">tient, au-delà du hasard</span>`
+    : e.d > 0 ? `<span class="cal-badge ok">tient en test</span>` : `<span class="cal-badge neg">ne tient pas</span>`;
+  const ligneP = p => `<tr>
+      <td class="rf-chg">${p.quoi}<small>${p.de} → <strong>${p.vers}</strong></small></td>
+      <td data-label="Apprentissage"><span><strong class="${p.A.roi >= 0 ? "pos" : "neg"}">${pc(p.A.roi)}</strong> · ${p.A.n} p</span></td>
+      <td data-label="Test"><span><strong class="${p.T.roi >= 0 ? "pos" : "neg"}">${pc(p.T.roi)}</strong> · ${p.T.n} p</span></td>
+      <td data-label="Apport en test">${p.e.n ? ecTxt(p.e) : "—"}</td>
+      <td data-label="Verdict">${badge(p.e)}</td></tr>`;
+  const tete = `<thead><tr><th>Changement</th><th>Apprentissage</th><th>Test</th><th>Apport en test</th><th>Verdict</th></tr></thead>`;
+  const base = `<tr class="rf-ref"><td class="rf-chg">Tes réglages<small>point de départ</small></td><td data-label="Apprentissage"><span><strong>${pc(B.A.roi)}</strong> · ${B.A.n} p</span></td><td data-label="Test"><span><strong>${pc(B.T.roi)}</strong> · ${B.T.n} p</span></td><td data-label="Apport en test">—</td><td data-label="Verdict"></td></tr>`;
+  const N = 12;
+  $("rfPistes").innerHTML = !P.length ? "" : `<table class="cal-table rf-table">${tete}<tbody>${base}${P.slice(0, N).map(ligneP).join("")}</tbody></table>`
+    + (P.length > N ? `<details class="rf-plus"><summary>Voir les ${P.length - N} autres pistes</summary><table class="cal-table rf-table">${tete}<tbody>${P.slice(N).map(ligneP).join("")}</tbody></table></details>` : "");
+  rfBanniere();
+}
+function rfDessiner(G) {
+  const svgEl = $("rfSvg"), zone = $("rfZone");
+  if (!svgEl) return;
+  const W = Math.max(300, zone.clientWidth || chartW()), petit = W < 560, H = petit ? 200 : 230, L = petit ? 48 : 56, R = 10, T = 18, Bm = 26;
+  const vals = G.flatMap(g => [g.A.roi || 0, g.T.roi || 0]);
+  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const pad = (hi - lo) * 0.12 || 0.1; hi += pad; if (lo < 0) lo -= pad;
+  const Y = v => T + (H - T - Bm) * (hi - v) / (hi - lo);
+  const pasY = [0.1, 0.2, 0.25, 0.5, 1, 2].find(p => (hi - lo) / p <= 5) || 5;
+  let svg = "";
+  for (let v = Math.ceil(lo / pasY) * pasY; v <= hi + 1e-9; v += pasY)
+    svg += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${Math.abs(v) < 1e-9 ? "var(--line)" : "var(--chart-grid)"}"/><text x="${L - 6}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end" class="bl-ax">${Math.round(v * 100)} %</text>`;
+  const gw = (W - L - R) / G.length, bw = Math.min(30, gw * 0.28), gap = 3;
+  G.forEach((g, i) => {
+    const cx = L + gw * (i + 0.5);
+    svg += `<g class="rf-grp" data-i="${i}"><rect class="rf-hit" x="${(L + gw * i).toFixed(1)}" y="${T - 8}" width="${gw.toFixed(1)}" height="${H - T - Bm + 8}" rx="6"/>`;
+    [["a", g.A, cx - bw - gap / 2], ["t", g.T, cx + gap / 2]].forEach(([c, p, x]) => {
+      const v = p.roi || 0, y1 = Y(Math.max(0, v)), y2 = Y(Math.min(0, v));
+      svg += `<rect class="rf-${c}" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, y2 - y1).toFixed(1)}" rx="3"/>`;
+      if (!petit) svg += `<text class="rf-v" x="${(x + bw / 2).toFixed(1)}" y="${((v >= 0 ? y1 : y2 + 11) - (v >= 0 ? 4 : 0)).toFixed(1)}" text-anchor="middle">${Math.round(v * 100)} %</text>`;
+    });
+    svg += `<text class="rf-x${i ? "" : " base"}" x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${i ? (petit ? String(i) : g.lab) : (petit ? "Départ" : "Tes réglages")}</text></g>`;
+  });
+  svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svgEl.innerHTML = svg;
+  let tip = $("rfTip");
+  if (!tip) { tip = document.createElement("div"); tip.id = "rfTip"; tip.className = "chart-tooltip bl-tip"; tip.hidden = true; zone.appendChild(tip); }
+  const pc = x => x == null ? "—" : fmtPct(x);
+  const montrer = ev => {
+    const rect = svgEl.getBoundingClientRect(), x = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left) * W / rect.width;
+    const i = Math.max(0, Math.min(G.length - 1, Math.floor((x - L) / gw))), g = G[i];
+    svgEl.querySelectorAll(".rf-grp").forEach(e => e.classList.toggle("on", +e.dataset.i === i));
+    tip.innerHTML = `<div class="tt-date">${i ? "Étape " + i : "Point de départ"}</div>
+      <div class="tt-match">${i ? `${g.quoi} : ${g.de} → ${g.vers}` : "Tes réglages actuels"}</div>
+      <div class="tt-row"><span>Apprentissage</span><strong class="${g.A.roi >= 0 ? "pos" : "neg"}">${pc(g.A.roi)}</strong></div>
+      <div class="tt-row"><span></span><span>${g.A.n} paris · ${blE(g.A.net)}</span></div>
+      <div class="tt-row"><span>Test</span><strong class="${g.T.roi >= 0 ? "pos" : "neg"}">${pc(g.T.roi)}</strong></div>
+      <div class="tt-row"><span></span><span>${g.T.n} paris · ${blE(g.T.net)}</span></div>
+      ${g.eb ? `<div class="tt-cum"><div class="tt-row"><span>En test, par rapport à tes réglages</span><strong class="${g.eb.d >= 0 ? "pos" : "neg"}">${blE(g.eb.d)}</strong></div></div>` : ""}`;
+    tip.hidden = false;
+    blPlacerTip(tip, rect, (L + gw * (i + 0.5)) * rect.width / W, rect.height * 0.4, 10);
+  };
+  const cacher = () => { tip.hidden = true; svgEl.querySelectorAll(".rf-grp.on").forEach(e => e.classList.remove("on")); };
+  svgEl.onmousemove = montrer; svgEl.onmouseleave = cacher;
+  svgEl.ontouchstart = montrer; svgEl.ontouchmove = montrer;
+}
+// Essai sur le site : écrit les valeurs dans les vrais contrôles (cases, menus, curseurs) et déclenche leurs
+// événements habituels, comme si on les avait réglés à la main. Renvoie l'état d'avant, pour revenir.
+function rfAppliquer(S) {
+  const avant = {}, evts = [];
+  Object.keys(S).forEach(id => {
+    if (id === "__cats") {
+      const boites = [...document.querySelectorAll(".btCatChk")];
+      avant.__cats = boites.filter(b => b.checked).map(b => b.value);
+      boites.forEach(b => { const on = S.__cats.includes(b.value); if (b.checked !== on) { b.checked = on; evts.push([b, ["change"]]); } });
+      return;
+    }
+    const el = $(id);
+    if (!el) return;
+    avant[id] = el.value;
+    if (String(el.value) === String(S[id])) return;
+    el.value = String(S[id]);
+    evts.push([el, el.type === "range" ? ["input", "change"] : ["change"]]);
+  });
+  evts.forEach(([el, types]) => types.forEach(t => el.dispatchEvent(new Event(t, {bubbles: true}))));
+  return avant;
+}
+(function initRecherche() {
+  const p = $("rfPanel");
+  if (!p) return;
+  p.addEventListener("toggle", () => { if (p.open) renderRecherche(); });
+  const inp = $("rfDate");
+  if (inp) inp.addEventListener("change", () => {
+    if (!inp.value) return;
+    RF_DATE = inp.value;
+    try { localStorage.setItem("ww_rf_date", RF_DATE); } catch (e) { /* rien */ }
+    renderRecherche(true);
+  });
+  $("rfLancer").addEventListener("click", rfLancer);
+  $("rfEssayer").addEventListener("click", () => {
+    if (!RF_RES || !RF_RES.etapes.length || RF_AVANT !== null) return;
+    const S = RF_RES.etapes[RF_RES.etapes.length - 1].S;
+    RF_AVANT = rfAppliquer(S);
+    rfBanniere();
+  });
+  const revenir = () => {
+    if (RF_AVANT === null) return;
+    const a = RF_AVANT;
+    RF_AVANT = null;
+    rfAppliquer(a);
+    rfBanniere();
+  };
+  $("rfRevenir").addEventListener("click", revenir);
+  p.addEventListener("click", e => { if (e.target.closest("[data-rf-revenir]")) revenir(); });
 })();
 (function initFiabLigues() {
   ["flMin", "flTri", "flMiens"].forEach(id => { const el = $(id); if (el) el.addEventListener("change", renderFiabLigues); });
@@ -19644,6 +20015,7 @@ const DV_SECTIONS = {
   lect: () => [$("panelLecturesForces")],
   fiabligue: () => [$("btFiabLigues") && $("btFiabLigues").closest("details")],
   robuste: () => [$("rbPanel")],
+  recherche: () => [$("rfPanel")],
   fatigue: () => [$("btFatiguePanel")],
 };
 let DV_SEC = "synthese", DV_EMPRUNTES = [];
@@ -19694,6 +20066,7 @@ function dvMontrer() {
   });
   setTimeout(() => { if (window.redessinerPageActive) window.redessinerPageActive(); }, 60);
   if (DV_SEC === "robuste" && typeof renderRobustesse === "function") setTimeout(() => { try { renderRobustesse(true); } catch (e) { /* rien */ } }, 90);
+  if (DV_SEC === "recherche" && typeof renderRecherche === "function") setTimeout(() => { try { renderRecherche(true); } catch (e) { /* rien */ } }, 90);
 }
 function dvMaj() {
   if (!$("page-dcv2")) return;
