@@ -1649,6 +1649,20 @@ footer { margin-top: 3rem; color: var(--ink-faint); font-size: .76rem; text-alig
 .rf-ctrl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1rem; margin-bottom: .5rem; }
 .rf-ctrl .field { margin: 0; min-width: 150px; }
 .rf-ctrl .rf-go { min-height: 38px; }
+/* Variables expérimentales (29/11/2026) */
+.vx-bloc { border: 1px dashed var(--line); border-radius: 10px; padding: .45rem .75rem; }
+.vx-bloc > summary { cursor: pointer; font-size: .82rem; font-weight: 600; color: var(--ink); list-style: none; display: flex; align-items: center; gap: .6rem; }
+.vx-bloc > summary::-webkit-details-marker { display: none; }
+.vx-bloc > summary::before { content: "▸"; color: var(--ink-faint); transition: transform .15s; }
+.vx-bloc[open] > summary::before { transform: rotate(90deg); }
+.vx-compte { font-weight: 400; font-size: .72rem; color: var(--ink-faint); border: 1px solid var(--line); border-radius: 999px; padding: .05rem .5rem; }
+.vx-compte.on { color: var(--gold); border-color: rgba(244,192,103,.45); }
+.vx-intro { font-size: .74rem; margin: .45rem 0 .55rem; max-width: 80ch; }
+.vx-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .5rem .9rem; }
+.vx-grille .field { margin: 0; }
+.vx-grille label small { font-weight: 400; color: var(--violet); margin-left: .3rem; text-transform: none; letter-spacing: 0; }
+.vx-grille select:disabled { opacity: .45; }
+.vx-note { font-size: .74rem; margin: .5rem 0 0; }
 .rf-vars { border: 1px solid var(--line); border-radius: 12px; padding: .65rem .8rem .55rem; margin: .4rem 0 .7rem; }
 .rf-vars-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .9rem; margin: 0 0 .4rem; }
 .rf-vars-tete + .rf-chips + .rf-vars-tete { margin-top: .55rem; }
