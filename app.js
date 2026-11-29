@@ -13258,73 +13258,187 @@ document.querySelectorAll("#btTable th.sortable").forEach(th => {
    qui s'effondre était une illusion.
    ============================================================ */
 
+// Hors échantillon enrichi (29/11/2026, demande) : coupure au choix (moitié des paris, ou une date — idéalement
+// celle où les filtres ont été figés), marge du hasard sur chaque ROI, gagnés attendus, courbe avec la période de
+// test, détail par catégorie et par mois. Mises de la stratégie choisie (btStakeFor), comme le Bilan.
+let OOS_MODE = "moitie", OOS_DATE = "";
+try { OOS_MODE = localStorage.getItem("ww_oos_mode") || "moitie"; OOS_DATE = localStorage.getItem("ww_oos_date") || ""; } catch (e) { /* rien */ }
+function oosPhi(z) {            // loi normale centrée réduite, fonction de répartition (approximation d'Abramowitz-Stegun)
+  const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+}
+function oosStats(rows) {
+  let mise = 0, net = 0, w = 0, att = 0;
+  const g = [];
+  rows.forEach(r => { const m = btStakeFor(r); mise += m; net += r.profit * m; if (r.gagne) w++; att += r.p_model || 0; g.push({m, v: r.profit * m}); });
+  const n = rows.length, roi = mise ? net / mise : null;
+  let se = null;
+  if (n > 1 && mise) {
+    // ROI = Σ gains / Σ mises : variance par la méthode delta (paris indépendants)
+    const mm = mise / n;
+    const v = g.reduce((s, x) => s + Math.pow(x.v - roi * x.m, 2), 0) / (n - 1);
+    se = Math.sqrt(v / n) / mm;
+  }
+  return {n, mise, net, roi, w, att, se, lo: se != null ? roi - 1.96 * se : null, hi: se != null ? roi + 1.96 * se : null,
+          pHasard: se ? 1 - oosPhi(roi / se) : null};
+}
+function oosSync(rows) {
+  const grp = $("oosMode"), champ = $("oosDateField"), inp = $("oosDate");
+  if (grp) grp.querySelectorAll("[data-oos-mode]").forEach(x => { const on = x.dataset.oosMode === OOS_MODE; x.classList.toggle("is-active", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
+  if (champ) champ.hidden = OOS_MODE !== "date";
+  if (inp && rows.length) {
+    inp.min = rows[0].date; inp.max = rows[rows.length - 1].date;
+    if (!OOS_DATE) OOS_DATE = rows[Math.floor(rows.length / 2)].date;
+    if (inp.value !== OOS_DATE) inp.value = OOS_DATE;
+  }
+}
+
 function renderOosValidation() {
-  // La « Résistance au test » de la vue d'ensemble suit les mêmes filtres.
+  // La « Résistance au test » de la vue d'ensemble suit les mêmes filtres (coupure à la moitié, inchangée).
   if (typeof renderOverviewTest === "function") renderOverviewTest();
   const box = $("btOos");
   if (!box) return;
 
   const rows = btFiltered().slice().sort((a, b) => a.date.localeCompare(b.date));
-  const stake = btStake();
-
+  oosSync(rows);
   if (rows.length < 8) {
     box.innerHTML = '<p class="muted">Pas assez de paris pour couper en deux périodes.</p>';
     return;
   }
+  let coupe;
+  if (OOS_MODE === "date" && OOS_DATE) coupe = rows.findIndex(r => r.date >= OOS_DATE);
+  else coupe = Math.floor(rows.length / 2);
+  if (coupe < 0) coupe = rows.length;
+  const app = rows.slice(0, coupe), test = rows.slice(coupe);
+  if (!app.length || !test.length) {
+    box.innerHTML = `<p class="muted">${!test.length ? "Aucun pari après cette date" : "Aucun pari avant cette date"} : choisis une date entre le ${ttDate(rows[0].date)} et le ${ttDate(rows[rows.length - 1].date)}.</p>`;
+    return;
+  }
+  const A = oosStats(app), T = oosStats(test);
+  const pc = x => x == null ? "—" : fmtPct(x);
+  const eur = x => (x >= 0 ? "+" : "−") + Math.abs(Math.round(x)).toLocaleString("fr-FR") + " €";
 
-  const coupe = Math.floor(rows.length / 2);
-  const app = rows.slice(0, coupe);      // apprentissage : ce que vous regardez
-  const test = rows.slice(coupe);        // test : jamais utilisé pour régler
-  const aApp = btAgg(app), aTest = btAgg(test);
-
-  // Verdict. Volontairement prudent : sur de petits échantillons, un écart
-  // entre les deux moitiés est le plus souvent du bruit, pas un signal.
+  // ---------- verdict
   let cls = "neutre", titre, texte;
-  if (aTest.n < 20) {
-    titre = "Échantillon de test trop petit pour conclure.";
-    texte = `Seulement ${aTest.n} pari(s) dans la seconde moitié. Il en faudrait plusieurs ` +
-      `dizaines pour que cette comparaison ait un sens.`;
-  } else if (aApp.roi > 0 && aTest.roi > 0) {
+  if (T.n < 20) {
+    titre = "Période de test trop courte pour conclure.";
+    texte = `Seulement ${T.n} pari${T.n > 1 ? "s" : ""} dans la période de test. Il en faudrait plusieurs dizaines.`;
+  } else if (T.roi > 0 && T.lo > 0) {
     cls = "bon";
-    titre = "L'avantage tient sur la période de test.";
-    texte = `ROI de ${fmtPct(aApp.roi)} sur l'apprentissage, ${fmtPct(aTest.roi)} sur des paris ` +
-      `que ce réglage n'a jamais servi à choisir. C'est le meilleur signe disponible — sans être ` +
-      `une garantie : il reste ${test.length} paris, et vous avez essayé plusieurs réglages.`;
-  } else if (aApp.roi > 0 && aTest.roi <= 0) {
+    titre = "L'avantage tient sur la période de test, au-delà du hasard.";
+    texte = `${pc(A.roi)} sur l'apprentissage, ${pc(T.roi)} sur ${T.n} paris qui n'ont pas servi à régler : même la borne basse de la marge du hasard (${pc(T.lo)}) reste positive.`;
+  } else if (T.roi > 0) {
+    cls = "bon";
+    titre = "L'avantage tient sur la période de test, sans être encore démontré.";
+    texte = `${pc(A.roi)} sur l'apprentissage, ${pc(T.roi)} sur ${T.n} paris qui n'ont pas servi à régler. La marge du hasard va de ${pc(T.lo)} à ${pc(T.hi)} : un ROI nul n'est pas exclu. Si tes filtres n'avaient aucun avantage, un résultat au moins aussi bon arriverait environ ${Math.max(1, Math.round(T.pHasard * 100))} fois sur 100.`;
+  } else if (A.roi > 0) {
     cls = "mauvais";
-    titre = "L'avantage disparaît en test — surapprentissage probable.";
-    texte = `${fmtPct(aApp.roi)} sur l'apprentissage, mais ${fmtPct(aTest.roi)} sur la période de ` +
-      `test. Ce réglage colle au passé sans capturer quoi que ce soit de durable. C'est exactement ` +
-      `le piège que cette section sert à détecter.`;
-  } else if (aApp.roi <= 0 && aTest.roi > 0) {
-    titre = "Résultats contradictoires entre les deux périodes.";
-    texte = `${fmtPct(aApp.roi)} puis ${fmtPct(aTest.roi)}. Un tel écart traduit surtout la ` +
-      `variance : rien de solide à en tirer dans un sens ou dans l'autre.`;
+    titre = "L'avantage disparaît en test : surapprentissage probable.";
+    texte = `${pc(A.roi)} sur l'apprentissage, mais ${pc(T.roi)} sur la période de test. Le réglage colle au passé sans capter quelque chose de durable.`;
   } else {
     cls = "mauvais";
     titre = "Perdant sur les deux périodes.";
-    texte = `${fmtPct(aApp.roi)} puis ${fmtPct(aTest.roi)}. Au moins le résultat est cohérent — ` +
-      `ce réglage ne fonctionne pas, et ce n'est pas un accident d'échantillonnage.`;
+    texte = `${pc(A.roi)} puis ${pc(T.roi)} : ce réglage ne fonctionne pas, et ce n'est pas un accident d'échantillon.`;
   }
+  if (T.n >= 20 && A.roi > 0 && T.roi > 0 && T.roi < A.roi * 0.6)
+    texte += ` La baisse entre les deux périodes est normale en partie : l'apprentissage a servi à choisir le réglage, il est donc flatté.`;
+  if (OOS_MODE !== "date")
+    texte += ` <span class="muted">Coupure à la moitié des paris : si tu as réglé tes filtres en regardant tout l'historique, ce test est optimiste. Choisis plutôt la date où tu les as figés.</span>`;
 
-  const bloc = (nom, a, periode) => `
+  const bloc = (nom, S, rr, test) => `
     <div class="oos-half">
       <div class="oos-label">${nom}</div>
-      <div class="oos-periode">${periode}</div>
-      <div class="oos-roi ${a.roi >= 0 ? 'pos' : 'neg'}">${fmtPct(a.roi)}</div>
-      <div class="oos-meta">${a.n} paris · ${a.wins} gagnés · ${fmtEur(a.profit * stake)}</div>
+      <div class="oos-periode">${ttDate(rr[0].date)} → ${ttDate(rr[rr.length - 1].date)}</div>
+      <div class="oos-roi ${S.roi >= 0 ? 'pos' : 'neg'}">${pc(S.roi)}</div>
+      <div class="oos-meta">${S.n} paris · ${S.w} gagnés pour ${Math.round(S.att)} attendus · ${eur(S.net)}</div>
+      <div class="oos-ic">Marge du hasard (95 %) : <strong>${pc(S.lo)}</strong> à <strong>${pc(S.hi)}</strong>${test && S.pHasard != null ? ` · sans avantage, aussi bien ${Math.max(1, Math.round(S.pHasard * 100))} fois sur 100` : ""}</div>
     </div>`;
+
+  // ---------- courbe du gain cumulé, période de test en couleur
+  const W = chartW(), petit = W < 700, H = petit ? 200 : 240, L = petit ? 46 : 64, R = 14, Tp = 16, B = 26;
+  let cum = 0;
+  const P = rows.map(r => { cum += r.profit * btStakeFor(r); return {c: cum, r}; });
+  const n = P.length, lo = Math.min(0, ...P.map(p => p.c)), hi = Math.max(0, ...P.map(p => p.c)), pad = (hi - lo) * 0.08 || 10;
+  const y0 = lo - pad, y1 = hi + pad;
+  const X = i => L + (W - L - R) * (n > 1 ? i / (n - 1) : 0.5), Y = v => Tp + (H - Tp - B) * (y1 - v) / (y1 - y0);
+  const pas = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000].find(p => (y1 - y0) / p <= 5) || 10000;
+  let svg = "";
+  for (let v = Math.ceil(y0 / pas) * pas; v <= y1; v += pas)
+    svg += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${v === 0 ? "var(--line)" : "var(--chart-grid)"}"/><text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="bl-ax">${v === 0 ? (petit ? "0" : "0 €") : petit ? Math.round(v) : eur(v)}</text>`;
+  const xc = X(Math.max(0, coupe - 0.5));
+  svg += `<rect x="${xc.toFixed(1)}" y="${Tp}" width="${(W - R - xc).toFixed(1)}" height="${H - Tp - B}" fill="rgba(158,140,255,.07)"/>`;
+  const chemin = (i0, i1) => P.slice(i0, i1).map((p, k) => `${k ? "L" : "M"}${X(i0 + k).toFixed(1)} ${Y(p.c).toFixed(1)}`).join(" ");
+  svg += `<path d="${chemin(0, coupe)}" fill="none" stroke="var(--ink-dim)" stroke-width="2"/>`;
+  svg += `<path d="${chemin(Math.max(0, coupe - 1), n)}" fill="none" stroke="var(--violet)" stroke-width="2.6"/>`;
+  svg += `<line x1="${xc.toFixed(1)}" x2="${xc.toFixed(1)}" y1="${Tp}" y2="${H - B}" stroke="var(--violet)" stroke-dasharray="3 3"/>`;
+  svg += `<text x="${(xc + 6).toFixed(1)}" y="${Tp + 12}" class="bl-ax" style="fill:var(--violet)">test →</text>`;
+  if (!petit) svg += `<text x="${(xc - 6).toFixed(1)}" y="${Tp + 12}" text-anchor="end" class="bl-ax">← apprentissage</text>`;
+  svg += [0, coupe, n - 1].filter((v, k, t) => t.indexOf(v) === k && v < n).map(i => `<text x="${X(i).toFixed(1)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}" class="bl-ax">${blD(P[i].r.date)}</text>`).join("");
+  svg += `<line id="oosCurseur" y1="${Tp}" y2="${H - B}" stroke="var(--ink-faint)" stroke-dasharray="2 3" visibility="hidden"/><circle id="oosPoint" r="4" fill="var(--violet)" visibility="hidden"/>`;
+
+  // ---------- par catégorie et par mois
+  const ligne = (nomL, ra, rt) => { const a = oosStats(ra), t = oosStats(rt);
+    return `<tr><td>${nomL}</td><td data-label="Apprentissage">${a.n ? `${a.n} p · <strong class="${a.roi >= 0 ? "pos" : "neg"}">${pc(a.roi)}</strong>` : "—"}</td><td data-label="Test">${t.n ? `${t.n} p · <strong class="${t.roi >= 0 ? "pos" : "neg"}">${pc(t.roi)}</strong>` : "—"}</td></tr>`; };
+  const cats = [...new Set(rows.map(r => r.categorie))].sort();
+  const tCat = `<table class="cal-table"><thead><tr><th>Catégorie</th><th>Apprentissage</th><th>Test</th></tr></thead><tbody>`
+    + cats.map(c => ligne(c, app.filter(r => r.categorie === c), test.filter(r => r.categorie === c))).join("") + `</tbody></table>`;
+  const mois = [...new Set(rows.map(r => r.date.slice(0, 7)))].sort();
+  const NM = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const tMois = `<table class="cal-table"><thead><tr><th>Mois</th><th>Paris</th><th>ROI</th><th></th></tr></thead><tbody>`
+    + mois.map(m => { const rr = rows.filter(r => r.date.slice(0, 7) === m), S = oosStats(rr), nt = rr.filter(r => test.includes(r)).length;
+        return `<tr><td>${NM[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</td><td data-label="Paris">${S.n}</td><td data-label="ROI"><strong class="${S.roi >= 0 ? "pos" : "neg"}">${pc(S.roi)}</strong></td><td class="tag" data-label="Période">${nt === rr.length ? "test" : nt ? "coupure" : "apprentissage"}</td></tr>`; }).join("")
+    + `</tbody></table>`;
 
   box.innerHTML = `
     <div class="oos-grid">
-      ${bloc("Apprentissage", aApp, `${app[0].date} → ${app[app.length-1].date}`)}
+      ${bloc("Apprentissage", A, app, false)}
       <div class="oos-arrow" aria-hidden="true">→</div>
-      ${bloc("Test", aTest, `${test[0].date} → ${test[test.length-1].date}`)}
+      ${bloc("Test", T, test, true)}
     </div>
-    <div class="verdict-box ${cls}" style="margin-top:1rem">
-      <strong>${titre}</strong> ${texte}
-    </div>`;
+    <div class="verdict-box ${cls}" style="margin-top:1rem"><strong>${titre}</strong> ${texte}</div>
+    <div class="oos-courbe"><div class="bl-svg-zone"><svg viewBox="0 0 ${W} ${H}" width="100%" class="bl-svg" role="img" aria-label="Gain cumulé, apprentissage puis test">${svg}</svg><div class="chart-tooltip bl-tip" id="oosTip" hidden></div></div>
+      <div class="oos-leg"><span><i style="background:var(--ink-dim)"></i>apprentissage</span><span><i style="background:var(--violet)"></i>test</span></div></div>
+    <div class="oos-tables"><div><div class="oos-titre">Par catégorie</div>${tCat}</div><div><div class="oos-titre">Mois par mois</div>${tMois}</div></div>`;
+
+  // survol / toucher de la courbe : même infobulle que le Bilan
+  const svgEl = box.querySelector("svg"), tip = $("oosTip");
+  const montrer = ev => {
+    const rect = svgEl.getBoundingClientRect(), x = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left) * W / rect.width;
+    const i = Math.max(0, Math.min(n - 1, Math.round((x - L) / ((W - L - R) / Math.max(1, n - 1)))));
+    const p = P[i], cx = X(i), cy = Y(p.c), enTest = i >= coupe;
+    const c = $("oosCurseur"), pt = $("oosPoint");
+    c.setAttribute("x1", cx); c.setAttribute("x2", cx); c.setAttribute("visibility", "visible");
+    pt.setAttribute("cx", cx); pt.setAttribute("cy", cy); pt.setAttribute("fill", enTest ? "var(--violet)" : "var(--ink-dim)"); pt.setAttribute("visibility", "visible");
+    const g = p.c - (i ? P[i - 1].c : 0);
+    tip.innerHTML = `<div class="tt-date">${ttDate(p.r.date)} · ${enTest ? "période de test" : "apprentissage"}</div>
+      <div class="tt-match">${p.r.match}</div>
+      <div class="tt-row"><span>${p.r.categorie === "Score exact" ? "Score exact " : ""}${ttPari(p.r.match, p.r.colonne)} · cote ${ttCote(p.r.cote)}</span>${p.r.gagne ? '<span class="tt-win">Gagné</span>' : '<span class="tt-lose">Perdu</span>'}</div>
+      <div class="tt-row"><span class="muted">Ce pari</span><strong class="${g >= 0 ? "pos" : "neg"}">${blE(g)}</strong></div>
+      <div class="tt-cum"><div class="tt-row"><span>Gain cumulé</span><strong class="${p.c >= 0 ? "pos" : "neg"}">${blE(p.c)}</strong></div></div>`;
+    tip.hidden = false;
+    blPlacerTip(tip, rect, cx * rect.width / W, cy * rect.height / H, 6);
+  };
+  const cacher = () => { tip.hidden = true; ["oosCurseur", "oosPoint"].forEach(id => $(id) && $(id).setAttribute("visibility", "hidden")); };
+  svgEl.addEventListener("mousemove", montrer); svgEl.addEventListener("mouseleave", cacher);
+  svgEl.addEventListener("touchstart", montrer, {passive: true}); svgEl.addEventListener("touchmove", montrer, {passive: true});
 }
+(function initOosControles() {
+  const grp = $("oosMode"), inp = $("oosDate");
+  if (grp) grp.addEventListener("click", e => {
+    const b = e.target.closest("[data-oos-mode]");
+    if (!b || b.dataset.oosMode === OOS_MODE) return;
+    OOS_MODE = b.dataset.oosMode;
+    try { localStorage.setItem("ww_oos_mode", OOS_MODE); } catch (er) { /* rien */ }
+    renderOosValidation();
+  });
+  if (inp) inp.addEventListener("change", () => {
+    if (!inp.value) return;
+    OOS_DATE = inp.value;
+    try { localStorage.setItem("ww_oos_date", OOS_DATE); } catch (er) { /* rien */ }
+    renderOosValidation();
+  });
+})();
 
 /* Diagnostic : la binomiale négative calibre-t-elle mieux que Poisson ?
    Purement informatif — n'affecte jamais p_model/edge/ev, calculés par
@@ -18702,6 +18816,16 @@ function blRenderFiltresActifs(D) {
   $("blCmp").innerHTML = dt && dt !== "—" ? `<b class="${neg ? "neg" : "pos"}">${dt.replace(/ pt$/, " pts").replace(/\s/g, "\u00a0")}</b> de ROI par rapport à tous les paris du modèle` : "";
   $("blCmp").hidden = !(dt && dt !== "—");
 }
+// Place une infobulle du bilan à côté d'un point (px, py en pixels réels dans la zone du graphique) :
+// à droite, ou à gauche s'il n'y a pas la place, centrée verticalement sur le point et gardée dans le cadre.
+function blPlacerTip(tip, rect, px, py, ecart) {
+  const tw = tip.offsetWidth || 220, th = tip.offsetHeight || 120, e = (ecart || 0) + 14;
+  let left = px + e;
+  if (left + tw > rect.width - 4) left = px - e - tw;
+  if (left < 4) left = Math.max(4, Math.min(rect.width - tw - 4, px - tw / 2));
+  tip.style.left = left + "px";
+  tip.style.top = Math.max(4, Math.min(rect.height - th - 4, py - th / 2)) + "px";
+}
 function blDessiner() {
   const D = BL_DATA, wrap = $("blChartWrap");
   if (!D || !D.n || !wrap) return;
@@ -18716,9 +18840,12 @@ function blDessiner() {
     // barres par jour ou par mois
     const g = new Map();
     const vol = BL_VUE === "volume";
-    D.rows.forEach(r => { const k = BL_VUE === "mois" ? r.date.slice(0, 7) : r.date; const o = g.get(k) || {k, net: 0, n: 0}; o.net += r.profit * btStakeFor(r); o.n++; g.set(k, o); });
+    D.rows.forEach(r => { const k = BL_VUE === "mois" ? r.date.slice(0, 7) : r.date; const o = g.get(k) || {k, net: 0, n: 0, w: 0, mise: 0, rows: []};
+      const m = btStakeFor(r); o.net += r.profit * m; o.mise += m; o.n++; if (r.gagne) o.w++; o.rows.push(r); g.set(k, o); });
     const arr = [...g.values()].sort((a, b) => a.k.localeCompare(b.k));
-    if (vol) arr.forEach(a => { a.gain = a.net; a.net = a.n; });
+    // cumul à la fin de chaque jour / mois (pour l'infobulle)
+    let cumul = 0; arr.forEach(a => { cumul += a.net; a.cumul = cumul; a.gain = a.net; });
+    if (vol) arr.forEach(a => { a.net = a.n; });
     const lo = Math.min(0, ...arr.map(a => a.net)), hi = Math.max(0, ...arr.map(a => a.net));
     const pad = (hi - lo) * 0.08 || 10, y0 = lo - pad, y1 = hi + pad;
     const Y = v => T + (H - T - B) * (y1 - v) / (y1 - y0), bw = (W - L - R) / arr.length;
@@ -18726,11 +18853,43 @@ function blDessiner() {
     const tk = vol ? (() => { const pas = [1, 2, 5, 10, 20, 50].find(p => (y1 - y0) / p <= 6) || 100; const t = []; for (let v = 0; v <= y1; v += pas) t.push(v); return t; })() : ticks(y0, y1);
     let svg = tk.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--chart-grid)"/><text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="bl-ax">${fmtB(v)}</text>`).join("");
     svg += arr.map((a, i) => { const x = L + i * bw + bw * 0.15, w = Math.max(1, bw * 0.7), ya = Y(Math.max(0, a.net)), yb = Y(Math.min(0, a.net));
-      return `<rect x="${x.toFixed(1)}" y="${ya.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, yb - ya).toFixed(1)}" rx="${Math.min(3, w / 3)}" fill="${vol ? "var(--violet)" : a.net >= 0 ? "var(--lime)" : "var(--coral)"}" opacity=".85"><title>${BL_VUE === "mois" ? BL_MOIS[+a.k.slice(5, 7) - 1] + " " + a.k.slice(0, 4) : blD(a.k)} : ${vol ? `${a.n} pari${a.n > 1 ? "s" : ""}, ${blE(a.gain)}` : `${blE(a.net)} (${a.n} paris)`}</title></rect>`; }).join("");
+      return `<rect x="${x.toFixed(1)}" y="${ya.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, yb - ya).toFixed(1)}" rx="${Math.min(3, w / 3)}" fill="${vol ? "var(--violet)" : a.net >= 0 ? "var(--lime)" : "var(--coral)"}" class="bl-bar" data-i="${i}"/>`; }).join("");
     if (BL_VUE === "mois") svg += arr.map((a, i) => `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${(a.net >= 0 ? Y(a.net) - 7 : Y(a.net) + 15).toFixed(1)}" text-anchor="middle" class="bl-fin" style="fill:${a.net >= 0 ? "var(--up)" : "var(--down)"}">${fmtY(a.net)}</text>`).join("");
     const etiq = BL_VUE === "mois" ? arr.map((a, i) => `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" class="bl-ax">${BL_MOIS[+a.k.slice(5, 7) - 1]}</text>`).join("")
       : [0, Math.floor(arr.length / 2), arr.length - 1].map(i => `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" class="bl-ax">${blD(arr[i].k)}</text>`).join("");
-    wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" class="bl-svg" role="img" aria-label="${vol ? "Nombre de paris par jour" : BL_VUE === "jour" ? "Gain par jour" : "Gain par mois"}">${svg}${etiq}<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/></svg>`;
+    wrap.innerHTML = `<div class="bl-svg-zone"><svg viewBox="0 0 ${W} ${H}" width="100%" class="bl-svg" role="img" aria-label="${vol ? "Nombre de paris par jour" : BL_VUE === "jour" ? "Gain par jour" : "Gain par mois"}">${svg}${etiq}<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/></svg><div class="chart-tooltip bl-tip" id="blTip" hidden></div></div>`;
+    // Infobulles des barres (29/11/2026) : même présentation que la courbe du rétrospectif (date, titre,
+    // lignes, cumul en pied), au lieu de la bulle native du navigateur.
+    const svgB = wrap.querySelector("svg"), tipB = $("blTip");
+    const contenuBarre = a => {
+      const mois = BL_VUE === "mois";
+      const titre = mois ? `${["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][+a.k.slice(5, 7) - 1]} ${a.k.slice(0, 4)}` : ttDate(a.k);
+      const roi = a.mise ? a.gain / a.mise : null;
+      const maxL = petit ? 3 : 5;
+      const liste = mois ? "" : `<div class="tt-liste">${a.rows.slice(0, maxL).map(r => `<div class="tt-li"><span class="tt-li-m">${r.match}</span><span class="tt-li-p">${ttPari(r.match, r.colonne)} · ${ttCote(r.cote)}</span><span class="tt-li-r ${r.gagne ? "pos" : "neg"}">${r.gagne ? "✓" : "✗"}</span></div>`).join("")}${a.rows.length > maxL ? `<div class="tt-li-plus">et ${a.rows.length - maxL} autre${a.rows.length - maxL > 1 ? "s" : ""}</div>` : ""}</div>`;
+      return `<div class="tt-date">${titre}</div>
+        <div class="tt-match">${a.n} pari${a.n > 1 ? "s" : ""} · ${a.w} gagné${a.w > 1 ? "s" : ""}</div>
+        <div class="tt-row"><span>${mois ? "Gain du mois" : "Gain du jour"}</span><strong class="${a.gain >= 0 ? "pos" : "neg"}">${blE(a.gain)}</strong></div>
+        <div class="tt-row"><span>ROI</span><strong class="${roi == null ? "" : roi >= 0 ? "pos" : "neg"}">${roi == null ? "—" : blP(roi, 0)}</strong></div>
+        ${mois ? `<div class="tt-row"><span>Mises</span><strong>${Math.round(a.mise).toLocaleString("fr-FR")} €</strong></div>` : ""}
+        ${liste}
+        <div class="tt-cum"><div class="tt-row"><span>${mois ? "Cumul à la fin du mois" : "Cumul le soir"}</span><strong class="${a.cumul >= 0 ? "pos" : "neg"}">${blE(a.cumul)}</strong></div></div>`;
+    };
+    const montrerB = ev => {
+      const rect = svgB.getBoundingClientRect(), x = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left) * W / rect.width;
+      // dans les marges : la barre la plus proche (au doigt, viser la dernière barre est difficile)
+      const i = Math.max(0, Math.min(arr.length - 1, Math.floor((x - L) / bw)));
+      const a = arr[i];
+      svgB.querySelectorAll(".bl-bar.on").forEach(e => e.classList.remove("on"));
+      const barre = svgB.querySelector(`.bl-bar[data-i="${i}"]`);
+      if (barre) barre.classList.add("on");
+      tipB.innerHTML = contenuBarre(a);
+      tipB.hidden = false;
+      blPlacerTip(tipB, rect, (L + i * bw + bw / 2) * rect.width / W, Y(a.net >= 0 ? a.net : 0) * rect.height / H, bw * 0.4 * rect.width / W);
+    };
+    const cacherB = () => { tipB.hidden = true; svgB.querySelectorAll(".bl-bar.on").forEach(e => e.classList.remove("on")); };
+    svgB.addEventListener("mousemove", montrerB); svgB.addEventListener("mouseleave", cacherB);
+    svgB.addEventListener("touchstart", montrerB, {passive: true}); svgB.addEventListener("touchmove", montrerB, {passive: true});
     return;
   }
   const P = D.pts, n = P.length;
@@ -18767,7 +18926,7 @@ function blDessiner() {
   const idxDates = [0, Math.floor(n / 3), Math.floor(2 * n / 3), n - 1];
   svg += idxDates.map(i => `<text x="${X(i).toFixed(1)}" y="${H - 10}" text-anchor="middle" class="bl-ax">${blD(P[i].d)}</text>`).join("");
   svg += `<line id="blCurseur" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--ink-faint)" stroke-dasharray="2 3" visibility="hidden"/><circle id="blPoint" r="4" fill="var(--lime)" visibility="hidden"/>`;
-  wrap.innerHTML = `<div class="bl-svg-zone"><svg viewBox="0 0 ${W} ${H}" width="100%" class="bl-svg" role="img" aria-label="Gain cumulé : ${blE(fin.c)} sur ${n} paris">${svg}</svg><div class="dc-tooltip bl-tip" id="blTip" hidden></div></div>`;
+  wrap.innerHTML = `<div class="bl-svg-zone"><svg viewBox="0 0 ${W} ${H}" width="100%" class="bl-svg" role="img" aria-label="Gain cumulé : ${blE(fin.c)} sur ${n} paris">${svg}</svg><div class="chart-tooltip bl-tip" id="blTip" hidden></div></div>`;
   // survol / toucher : valeur au pari le plus proche
   const svgEl = wrap.querySelector("svg"), tip = $("blTip");
   const montrer = ev => {
@@ -18777,15 +18936,17 @@ function blDessiner() {
     const cur = $("blCurseur"), pt = $("blPoint");
     cur.setAttribute("x1", cx); cur.setAttribute("x2", cx); cur.setAttribute("visibility", "visible");
     pt.setAttribute("cx", cx); pt.setAttribute("cy", cy); pt.setAttribute("visibility", "visible");
-    tip.innerHTML = `<div class="dc-tip-head">${blD(p.d)} · pari ${i + 1} sur ${n}</div>
-      <div class="dc-tip-sub">${p.r.match}</div>
-      <div class="dc-tip-row"><span>${p.r.categorie === "Score exact" ? "Score exact " : ""}${ttPari(p.r.match, p.r.colonne)} à ${ttCote(p.r.cote)}</span>${p.r.gagne ? '<span class="tt-win">Gagné</span>' : '<span class="tt-lose">Perdu</span>'}</div>
-      <div class="dc-tip-row"><span>Gain cumulé</span><strong>${blE(p.c)}</strong></div>
-      ${reperes ? `<div class="dc-tip-row"><span>Attendu par le modèle</span><strong>${blE(p.a)}</strong></div>` : ""}`;
+    // Présentation du rétrospectif (29/11/2026) : date, match, pari et issue, puis le cumul en pied ;
+    // placée à côté du point (jamais dessus), à droite ou à gauche selon la place.
+    const gainPari = p.c - (i ? P[i - 1].c : 0);
+    tip.innerHTML = `<div class="tt-date">${ttDate(p.d)} · pari ${i + 1} sur ${n}</div>
+      <div class="tt-match">${p.r.match}</div>
+      <div class="tt-row"><span>${p.r.categorie === "Score exact" ? "Score exact " : ""}${ttPari(p.r.match, p.r.colonne)} · cote ${ttCote(p.r.cote)}</span>${p.r.gagne ? '<span class="tt-win">Gagné</span>' : '<span class="tt-lose">Perdu</span>'}</div>
+      <div class="tt-row"><span class="muted">Ce pari</span><strong class="${gainPari >= 0 ? "pos" : "neg"}">${blE(gainPari)}</strong></div>
+      <div class="tt-cum"><div class="tt-row"><span>Gain cumulé</span><strong class="${p.c >= 0 ? "pos" : "neg"}">${blE(p.c)}</strong></div>
+        ${reperes ? `<div class="tt-row"><span>Attendu par le modèle</span><strong>${blE(p.a)}</strong></div>` : ""}</div>`;
     tip.hidden = false;
-    const px = cx * rect.width / W, py = cy * rect.height / H;
-    tip.style.left = Math.min(rect.width - tip.offsetWidth - 4, Math.max(4, px + 12)) + "px";
-    tip.style.top = Math.max(4, py - tip.offsetHeight - 10) + "px";
+    blPlacerTip(tip, rect, cx * rect.width / W, cy * rect.height / H, 6);
   };
   const cacher = () => { tip.hidden = true; ["blCurseur", "blPoint"].forEach(id => $(id) && $(id).setAttribute("visibility", "hidden")); };
   svgEl.addEventListener("mousemove", montrer); svgEl.addEventListener("mouseleave", cacher);
@@ -19170,7 +19331,8 @@ const DV_SECTIONS = {
   "m-libre": () => [$("btLibreMatPanel")],
   clv: () => [$("btMvtFiltrePanel")], bk: () => [$("btMeilleurBkPanel")],
   calib: () => [$("btCalibWrap") && $("btCalibWrap").closest("details")], oos: () => [$("btOos") && $("btOos").closest("details")],
-  gamme: () => [$("btCoteWrap") && $("btCoteWrap").closest("details")], nb: () => [$("btNbValid") && $("btNbValid").closest("details")],
+  // « Gamme de cotes » et « Binomiale négative » retirées le 29/11/2026 (doublon de la matrice Plage de cote ;
+  // question tranchée). Leurs panneaux restent dans la page, masqués (classe ww-retire).
   lect: () => [$("panelLecturesForces")],
   fatigue: () => [$("btFatiguePanel")],
 };
