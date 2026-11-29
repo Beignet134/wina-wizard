@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261129191626">
+<link rel="stylesheet" href="style.css?v=20261129200641">
 </head>
 <body>
 <div class="topbar">
@@ -1820,6 +1820,17 @@
         </div>
         <button type="button" class="btn btn-primary rf-go" id="rfLancer">Lancer la recherche</button>
       </div>
+      <div class="rf-vars" id="rfVars">
+        <div class="rf-vars-tete">
+          <span class="rf-vars-titre">Variables que la recherche peut changer</span>
+          <button type="button" class="rf-lien" data-rf-tout="1">Tout cocher</button>
+          <button type="button" class="rf-lien" data-rf-tout="0">Tout décocher</button>
+        </div>
+        <div class="rf-chips" id="rfFams" role="group" aria-label="Variables que la recherche peut changer"></div>
+        <div class="rf-vars-tete"><span class="rf-vars-titre">Pour les catégories</span></div>
+        <div class="rf-chips" id="rfCats" role="group" aria-label="Catégories dont la recherche peut changer les réglages"></div>
+        <p class="rf-vars-compte" id="rfVarsCompte"></p>
+      </div>
       <p class="rf-periodes" id="rfPeriodes"></p>
       <p class="rb-etat rf-etat" id="rfEtat" aria-live="polite"></p>
       <div class="rf-banniere" id="rfBanniere" hidden></div>
@@ -1843,10 +1854,11 @@
       <p class="cal-note" id="rfNote">
         <strong>Gain prudent</strong> : le gain moins la part que la chance seule pourrait expliquer (un écart type, calculé à
         cotes justes). Il préfère beaucoup de paris corrects à quelques gros coups chanceux. <strong>Marge du hasard</strong> :
-        l'écart en test n'est démontré que s'il dépasse environ deux écarts types. Explorés : catégories, edge, espérance
-        minimum et maximum, marchés de queue, edge dévigué maximum, probabilité modèle, historique minimum, mouvement et plage
-        de cotes, forces attaque/défense (score exact). Pas les ligues, scores ou issues une à une : trop de combinaisons,
-        la recherche trouverait toujours quelque chose par pur hasard. Même quand une piste tient en test, attends quelques
+        l'écart en test n'est démontré que s'il dépasse environ deux écarts types. <strong>Variables</strong> : le chiffre de
+        chaque case est le nombre de changements essayés à la première étape. Moins tu en coches, moins la recherche a de chances
+        de trouver une fausse piste par hasard. « Pour les catégories » limite les réglages propres à une catégorie (edge,
+        espérance…, forces pour le score exact) et l'ajout ou le retrait de catégories. Les ligues, scores ou issues une à une ne
+        sont pas proposés : trop de combinaisons, la recherche trouverait toujours quelque chose par pur hasard. Même quand une piste tient en test, attends quelques
         semaines de paris avant d'en faire ton réglage.
       </p>
       </div>
@@ -3577,7 +3589,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129191658", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129191658", APP = "app.js?v=20261129191626";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261129200718", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261129200718", APP = "app.js?v=20261129200641";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
