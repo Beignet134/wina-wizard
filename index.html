@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261130191810">
+<link rel="stylesheet" href="style.css?v=20261130210615">
 </head>
 <body>
 <div class="topbar">
@@ -1924,6 +1924,17 @@
       </div>
       <div class="pg-kpis" id="flKpis" hidden></div>
       <div id="btFiabLigues"></div>
+      <h3 class="rf-h">Tes paris, championnat par championnat</h3>
+      <p class="muted rf-sous">Tes filtres actuels, sur tout l'historique. Sur quelques paris, un seul score exact peut faire tout le bilan d'un championnat : « sans le plus gros gain » et la lecture le montrent.</p>
+      <div class="fl-ctrl">
+        <div class="field"><label for="flpTri">Trier</label>
+          <select id="flpTri"><option value="gain" selected>Le plus de gain</option><option value="perte">Le plus de perte</option><option value="n">Le plus de paris</option></select></div>
+      </div>
+      <p class="flp-resume" id="flpResume"></p>
+      <div id="flParis"></div>
+      <h3 class="rf-h">Le classement des mois d'avant prédit-il le mois suivant ?</h3>
+      <p class="muted rf-sous">Chaque mois, les championnats sont rangés en deux groupes avec <strong>les seuls mois précédents</strong>, puis on regarde ce qu'ont donné tes paris du mois dans chaque groupe. Tant que le « bon » groupe ne fait pas nettement mieux, mois après mois, choisir ses championnats ne sert à rien.</p>
+      <div id="flTest"></div>
       </div>
     </details>
 
@@ -3665,7 +3676,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261130191859", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261130191859", APP = "app.js?v=20261130191810";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261130210703", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261130210703", APP = "app.js?v=20261130210615";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
