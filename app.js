@@ -13548,9 +13548,115 @@ function flStats(e) {
   const se = n > 1 ? Math.sqrt(v / n) / mm : null;
   return {r, se, lo: se != null ? r - 1.96 * se : null, hi: se != null ? r + 1.96 * se : null};
 }
+// ---------------------------------------------------------------------------------------------------------
+// TES PARIS PAR CHAMPIONNAT + TEST « LE CLASSEMENT PRÉDIT-IL LE MOIS SUIVANT ? » (30/11/2026).
+// Paris : filtres de la page. Attendus du marché : probabilité sans marge (p_model − edge_devig). Le test range
+// chaque mois les championnats avec les seuls mois précédents, (1) selon la fiabilité du modèle face au marché
+// (FL_DATA[].mois, écrit par wina_wizard.py depuis le 30/11) et (2) selon tes résultats passés, puis compare tes
+// paris du mois dans les deux groupes. Écart jugé avec la variance « le marché a raison » : Σ m²·c²·p(1 − p).
+// ---------------------------------------------------------------------------------------------------------
+const flMoisFr = k => { const [a, m] = k.split("-"); return ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][+m - 1] + " " + a; };
+function flParisLignes() {
+  let rows = [];
+  try { rows = btFiltered(); } catch (e) { rows = []; }
+  return rows.map(r => {
+    const m = btStakeFor(r), pd = (r.edge_devig != null && r.p_model != null) ? r.p_model - r.edge_devig : 1 / r.cote;
+    return {k: (r.pays || "") + "|" + (r.ligue || ""), pays: r.pays || "", ligue: r.ligue || "", d: r.date, mois: (r.date || "").slice(0, 7),
+            m, v: r.profit * m, c: r.cote, w: r.gagne ? 1 : 0, pd, match: r.match, col: r.colonne, cat: r.categorie};
+  });
+}
+function flAgreger(S) {
+  const o = {n: 0, net: 0, mise: 0, w: 0, att: 0, V: 0, gros: null};
+  S.forEach(x => { o.n++; o.net += x.v; o.mise += x.m; o.w += x.w; o.att += x.pd; o.V += x.m * x.m * x.c * x.c * x.pd * (1 - x.pd); if (x.v > 0 && (!o.gros || x.v > o.gros.v)) o.gros = x; });
+  return o;
+}
+function renderFlParis(P) {
+  const box = $("flParis");
+  if (!box) return;
+  const q = ($("flCherche") ? $("flCherche").value : "").trim().toLowerCase(), tri = $("flpTri") ? $("flpTri").value : "gain";
+  const par = new Map();
+  P.forEach(x => { if (!par.has(x.k)) par.set(x.k, []); par.get(x.k).push(x); });
+  const flv = new Map(FL_DATA.map(e => [e.pays + "|" + e.ligue, flStats(e)]));
+  let L = [...par.entries()].map(([k, S]) => Object.assign(flAgreger(S), {k, pays: S[0].pays, ligue: S[0].ligue}));
+  const nTous = L.length, unCoup = L.filter(o => o.net > 0 && o.gros && o.net - o.gros.v <= 0).length;
+  const petits = L.filter(o => o.n < 5).length;
+  if ($("flpResume")) $("flpResume").innerHTML = nTous
+    ? `<strong>${nTous}</strong> championnats, dont <strong>${petits}</strong> avec moins de 5 paris. Sur les championnats gagnants, <strong>${unCoup}</strong> doivent tout leur gain à un seul pari.`
+    : "";
+  if (q) L = L.filter(o => (o.pays + " " + o.ligue).toLowerCase().includes(q));
+  L.sort(tri === "perte" ? (a, b) => a.net - b.net : tri === "n" ? (a, b) => b.n - a.n || b.net - a.net : (a, b) => b.net - a.net);
+  if (!L.length) { box.innerHTML = '<p class="muted">Aucun de tes paris ne correspond.</p>'; return; }
+  const lecture = o => o.n < 5 ? {c: "", t: "trop peu de paris"}
+    : (o.net > 0 && o.gros && o.net - o.gros.v <= 0) ? {c: "warn", t: "un seul gros coup"}
+    : o.net > 0 ? {c: "pos", t: "gagnant sur plusieurs paris"}
+    : o.w < o.att ? {c: "ok", t: "moins de gagnants que prévu"} : {c: "neg", t: "perdant"};
+  const lignes = L.map(o => {
+    const lec = lecture(o), s = flv.get(o.k);
+    const fia = !s ? "" : s.hi != null && s.hi < 0 ? "modèle meilleur que le marché" : s.lo != null && s.lo <= 0 ? "modèle au niveau du marché" : "modèle moins bon que le marché";
+    const gros = o.gros ? `Plus gros gain : ${o.gros.col} à ${String(o.gros.c).replace(".", ",")} (${o.gros.match}, ${blD(o.gros.d)}) : ${blE(o.gros.v)}` : "Aucun pari gagné";
+    const sans = o.gros ? o.net - o.gros.v : o.net;
+    return `<tr><td><strong>${o.ligue}</strong><small>${o.pays}${fia ? " · " + fia : ""}</small></td>
+      <td data-label="Paris">${o.n}</td>
+      <td data-label="Gain"><span><strong class="${o.net >= 0 ? "pos" : "neg"}">${blE(o.net)}</strong> <small class="flp-roi">${o.mise ? fmtPct(o.net / o.mise) : ""}</small></span></td>
+      <td data-label="Gagnés / prévus" title="Paris gagnés, et nombre de gagnants que prévoyaient les cotes Winamax sans marge">${o.w} / ${o.att.toLocaleString("fr-FR", {maximumFractionDigits: 1})}</td>
+      <td data-label="Sans le plus gros gain" title="${gros.replace(/"/g, "&quot;")}"><span class="${sans >= 0 ? "pos" : "neg"}">${blE(sans)}</span></td>
+      <td data-label="Lecture">${lec.c ? `<span class="cal-badge ${lec.c}">${lec.t}</span>` : `<span class="muted">${lec.t}</span>`}</td></tr>`;
+  }).join("");
+  box.innerHTML = `<table class="cal-table fl-tab flp-tab"><thead><tr><th>Championnat</th><th>Paris</th><th>Gain</th><th>Gagnés / prévus</th><th>Sans le + gros gain</th><th>Lecture</th></tr></thead><tbody>${lignes}</tbody></table>
+    <p class="cal-note">« Prévus » : nombre de gagnants qu'annonçaient les cotes Winamax sans marge. Survole « sans le plus gros gain » pour voir ce pari. Un championnat ne se juge pas sur une poignée de paris : il en faudrait de l'ordre de 30 à 50.</p>`;
+}
+function renderFlTest(P) {
+  const box = $("flTest");
+  if (!box) return;
+  const moisL = [...new Set(P.map(x => x.mois).filter(Boolean))].sort();
+  if (moisL.length < 2) { box.innerHTML = '<p class="muted">Il faut au moins deux mois de paris.</p>'; return; }
+  const tests = moisL.slice(1);
+  // (1) fiabilité du modèle sur les mois précédents (FL_DATA[].mois)
+  const avecMois = FL_DATA.some(e => e.mois && Object.keys(e.mois).length);
+  const classeFia = (k, M) => {
+    const e = FL_DATA.find(x => x.pays + "|" + x.ligue === k);
+    if (!e || !e.mois) return 2;
+    const a = {n: 0, m: 0, d: 0, dd: 0, dm: 0, mm: 0};
+    Object.entries(e.mois).forEach(([mo, v]) => { if (mo < M) { a.n += v[0]; a.m += v[1]; a.d += v[2]; a.dd += v[3]; a.dm += v[4]; a.mm += v[5]; } });
+    if (a.n < 15 || a.m <= 0) return 2;
+    return a.d / a.m < 0 ? 0 : 1;
+  };
+  // (2) tes résultats sur les mois précédents
+  const classeRes = (k, M) => { const S = P.filter(x => x.k === k && x.mois < M); if (!S.length) return 2; return S.reduce((s, x) => s + x.v, 0) > 0 ? 0 : 1; };
+  const bloc = (titre, noms, classe, dispo) => {
+    if (!dispo) return `<div class="flt-bloc"><h4>${titre}</h4><p class="muted">Disponible après le prochain lancement de wina_wizard.py (fiabilité mois par mois).</p></div>`;
+    const tot = [[], [], []], mois = tests.map(M => { const g = [[], [], []]; P.filter(x => x.mois === M).forEach(x => { const c = classe(x.k, M); g[c].push(x); tot[c].push(x); }); return {M, g: g.map(flAgreger)}; });
+    const T = tot.map(flAgreger);
+    const cel = o => o.n ? `<span><strong class="${o.net >= 0 ? "pos" : "neg"}">${blE(o.net)}</strong> <small>${o.n} p · ${fmtPct(o.net / o.mise)}</small></span>` : '<span class="muted">—</span>';
+    const lignes = mois.map(x => `<tr><td>${flMoisFr(x.M)}</td>${x.g.map((o, i) => `<td data-label="${noms[i]}">${cel(o)}</td>`).join("")}</tr>`).join("")
+      + `<tr class="flt-total"><td>Tous les mois testés</td>${T.map((o, i) => `<td data-label="${noms[i]}">${cel(o)}</td>`).join("")}</tr>`;
+    // verdict : groupe 0 contre groupe 1
+    const a = T[0], b = T[1];
+    let cls = "neutre", txt;
+    if (a.n < 20 || b.n < 20) txt = `<strong>Trop tôt pour juger</strong> : ${a.n} et ${b.n} paris dans les deux groupes testés. Il en faudrait au moins une vingtaine de chaque côté.`;
+    else {
+      const ra = a.net / a.mise, rb = b.net / b.mise, z = (ra - rb) / Math.sqrt(a.V / (a.mise * a.mise) + b.V / (b.mise * b.mise));
+      const mieux = mois.filter(x => x.g[0].n && x.g[1].n && x.g[0].net / x.g[0].mise > x.g[1].net / x.g[1].mise).length, compares = mois.filter(x => x.g[0].n && x.g[1].n).length;
+      if (z >= 2 && mieux === compares) { cls = "bon"; txt = `<strong>Le classement a prédit le mois suivant</strong> : « ${noms[0]} » ${fmtPct(ra)} contre ${fmtPct(rb)}, mieux chaque mois (${mieux} sur ${compares}), au-delà du hasard. À confirmer sur plusieurs mois avant d'écarter des championnats.`; }
+      else if (z <= -2 && mieux === 0) { cls = "mauvais"; txt = `<strong>Le classement s'est inversé</strong> : « ${noms[0]} » ${fmtPct(ra)} contre ${fmtPct(rb)} ensuite. Le choisir aurait coûté de l'argent.`; }
+      else txt = `<strong>Pas de lien démontré</strong> : « ${noms[0]} » ${fmtPct(ra)} contre ${fmtPct(rb)} pour « ${noms[1]} », mieux ${mieux} mois sur ${compares}, écart dans la marge du hasard. Choisir ses championnats sur ce critère ne rapporterait rien de sûr pour l'instant.`;
+    }
+    return `<div class="flt-bloc"><h4>${titre}</h4><table class="cal-table flt-tab"><thead><tr><th>Mois</th>${noms.map(n => `<th>${n}</th>`).join("")}</tr></thead><tbody>${lignes}</tbody></table>
+      <div class="verdict-box ${cls}">${txt}</div></div>`;
+  };
+  box.innerHTML = bloc("Selon la fiabilité du modèle", ["Le modèle y battait le marché", "Le marché y était meilleur", "Pas assez de matchs avant"], classeFia, avecMois)
+    + bloc("Selon tes résultats", ["Gagnants jusque-là", "Perdants jusque-là", "Pas encore de pari"], classeRes, true)
+    + `<p class="cal-note">Groupes refaits chaque mois avec les seuls mois précédents (fiabilité : au moins 15 matchs mesurés). Marge du hasard calculée comme si les cotes Winamax sans marge étaient justes.</p>`;
+}
+function flParisEtTest() {
+  const P = flParisLignes();
+  renderFlParis(P);
+  renderFlTest(P);
+}
 function renderFiabLigues() {
   const box = $("btFiabLigues");
   if (!box) return;
+  try { flParisEtTest(); } catch (e) { console.error("Tes paris par championnat :", e); }
   if (!FL_DATA.length) {
     box.innerHTML = '<p class="muted">Ces mesures apparaîtront à la prochaine mise à jour complète du wizard.</p>';
     if ($("flKpis")) $("flKpis").hidden = true;
@@ -14295,7 +14401,7 @@ function rfAppliquer(S) {
   p.addEventListener("click", e => { if (e.target.closest("[data-rf-revenir]")) revenir(); });
 })();
 (function initFiabLigues() {
-  ["flMin", "flTri", "flMiens"].forEach(id => { const el = $(id); if (el) el.addEventListener("change", renderFiabLigues); });
+  ["flMin", "flTri", "flMiens", "flpTri"].forEach(id => { const el = $(id); if (el) el.addEventListener("change", renderFiabLigues); });
   const c = $("flCherche"); if (c) c.addEventListener("input", renderFiabLigues);
 })();
 (function initOosControles() {
