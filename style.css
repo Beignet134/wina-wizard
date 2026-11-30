@@ -1739,6 +1739,22 @@ footer { margin-top: 3rem; color: var(--ink-faint); font-size: .76rem; text-alig
 .fl-leg { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; font-size: .76rem; color: var(--ink-dim); margin: .6rem 0 0; }
 .fl-leg i { display: inline-block; width: 2px; height: 11px; margin-right: .35rem; vertical-align: -1px; }
 @media (max-width: 720px) { .fl-barre { width: 90px; } }
+/* Tes paris par championnat et test mois par mois (30/11/2026) */
+.flp-resume { font-size: .82rem; color: var(--ink-dim); margin: 0 0 .6rem; }
+.flp-resume strong { color: var(--ink); font-weight: 600; }
+.flp-roi { color: var(--ink-faint); font-size: .72rem; }
+.flp-tab, .flt-tab { table-layout: auto; width: 100%; }
+.flp-tab th, .flp-tab td, .flt-tab th, .flt-tab td { white-space: normal; }
+.flp-tab td:first-child { min-width: 180px; }
+.flp-tab td:last-child, .flp-tab th:last-child { text-align: left; }
+.flp-tab .cal-badge { white-space: nowrap; }
+.flp-tab td > span { white-space: nowrap; }
+.flt-tab td:not(:first-child) span { white-space: nowrap; }
+.flt-bloc { margin: .4rem 0 1.2rem; }
+.flt-bloc h4 { font-size: .86rem; font-weight: 600; color: var(--ink); margin: 0 0 .4rem; }
+.flt-tab td small { color: var(--ink-faint); font-size: .72rem; }
+.flt-tab tr.flt-total td { border-top: 1px solid var(--line); font-weight: 600; }
+.flt-bloc .verdict-box { margin-top: .6rem; }
 /* Hors échantillon enrichi (29/11/2026) */
 .oos-ctrl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1.2rem; margin: 0 0 .5rem; }
 .oos-ctrl .oos-date { margin: 0; min-width: 190px; }
