@@ -818,5 +818,15 @@
   "capture_iso": "2026-11-29T13:45:58.230077",
   "mise": 5,
   "maj": 1795961727763
+ },
+ "2026-11-30|Torpedo Koutaïssi - Gagra|homeWin": {
+  "cote": 1.64,
+  "cote_capturee": 1.64,
+  "site": "winamax",
+  "cote_confirmee": false,
+  "apres_coup": true,
+  "ts": "2026-12-02T20:11:03",
+  "mise": 10,
+  "maj": 1796238663038
  }
 }
