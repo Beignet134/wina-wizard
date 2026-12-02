@@ -820,14 +820,8 @@
   "maj": 1795961727763
  },
  "2026-11-30|Torpedo Koutaïssi - Gagra|2 - 0": {
-  "cote": 8.5,
-  "cote_capturee": 8.5,
-  "site": "winamax",
-  "cote_confirmee": false,
-  "apres_coup": true,
-  "ts": "2026-12-02T20:11:10",
-  "mise": 10,
-  "maj": 1796238670622
+  "supprime": true,
+  "maj": 1796238677939
  },
  "2026-11-30|Torpedo Koutaïssi - Gagra|homeWin": {
   "supprime": true,
