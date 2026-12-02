@@ -828,14 +828,14 @@
   "maj": 1796238669684
  },
  "2026-12-02|Dundee FC - Celtic Glasgow|homeWin": {
-  "cote": 6.5,
+  "cote": 6.25,
   "cote_confirmee": false,
-  "site": "betclic",
-  "cote_capturee": 6.5,
+  "site": "winamax",
+  "cote_capturee": 6.25,
   "ts": "2026-12-02T20:13:34",
   "kickoff": "2026-12-02T20:45:00",
   "capture_iso": "2026-12-02T19:34:30.597730",
   "mise": 5,
-  "maj": 1796238818746
+  "maj": 1796238822261
  }
 }
