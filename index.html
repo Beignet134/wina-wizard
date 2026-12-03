@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261203193613">
+<link rel="stylesheet" href="style.css?v=20261203203138">
 </head>
 <body>
 <div class="topbar">
@@ -633,6 +633,10 @@
             <div class="field">
               <label for="btVxForme">Écart forme récente / niveau de fond</label>
               <select id="btVxForme" title="Différence de buts par match sur les 6 derniers matchs, moins celle des 40 derniers, pour chaque équipe ; on garde la plus grande des deux. Grand = une équipe s&#x27;écarte du niveau que le modèle a appris." data-vx-py="1"><option value="">Aucun maximum</option><option value="0.5">0,5 but/match au plus</option><option value="0.75">0,75 but/match au plus</option><option value="1">1 but/match au plus</option><option value="1.5">1,5 but/match au plus</option></select>
+            </div>
+            <div class="field">
+              <label for="btVxConf">Indice de confiance minimum</label>
+              <select id="btVxConf" title="Score exact et vainqueur seulement (02/12/2026) : niveau de l'indice de confiance affiché sur les cartes. Les autres types de pari ne sont pas concernés."><option value="">Peu importe</option><option value="2">Moyenne ou élevée</option><option value="3">Élevée seulement</option></select>
             </div>
             </div>
             <p class="muted vx-note" id="btVxNote" hidden>« Matchs joués cette saison », « Équipe nouvelle » et « Écart de forme » seront disponibles après le prochain lancement de wina_wizard.py.</p>
@@ -1789,6 +1793,25 @@
       </div>
     </details>
 
+<details class="panel panel-foldable" id="ciPanel">
+      <summary class="panel-fold-summary"><h2><svg class="section-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="5" cy="10" r="2.2" fill="currentColor"/><circle cx="10" cy="10" r="2.2" fill="currentColor"/><circle cx="15" cy="10" r="2.2" stroke="currentColor" stroke-width="1.4"/></svg>Indice de confiance</h2>
+      <span class="panel-fold-label" aria-hidden="true"></span>
+      <svg class="panel-fold-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="panel-fold-body">
+      <p class="muted rb-intro">Chaque pari Score exact ou Vainqueur reçoit un niveau de confiance (●●● élevée, ●●○ moyenne, ●○○ faible) selon la part des critères remplis.
+        Ces critères ont été choisis le 02/12/2026 parce qu'ils allaient dans le même sens avant et après le 20/09, sur tes paris comme sur l'ensemble des value bets.
+        L'indice classe la qualité des paris retenus par tes filtres ; il ne dit pas d'en écarter.</p>
+      <div class="ci-crit" id="ciCrit"></div>
+      <div class="pg-kpis" id="ciKpis"></div>
+      <div id="ciVerdict" class="verdict-box neutre" style="display:none;margin:.2rem 0 1rem"></div>
+      <h3 class="rf-h">Mois par mois</h3>
+      <div id="ciMois"></div>
+      <h3 class="rf-h">Par type de pari</h3>
+      <div id="ciCat"></div>
+      <p class="cal-note">Mêmes filtres et mêmes mises que le reste de DC rétrospectif. Les paris d'avant le 02/12/2026 ont servi à choisir les critères : le vrai test, ce sont les paris d'après, comptés à part dans la ligne « Depuis le 02/12 ».</p>
+      </div>
+    </details>
+
 <details class="panel panel-foldable" id="rbPanel">
       <summary class="panel-fold-summary"><h2><svg class="section-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M2.5 15.5h15M4 15.5v-4h3v4M8.5 15.5v-8h3v8M13 15.5v-5h3v5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>Robustesse de tes réglages</h2>
       <span class="panel-fold-label" aria-hidden="true"></span>
@@ -2155,6 +2178,7 @@
         <div class="dv-g">Fiabilité du modèle</div>
         <button type="button" class="dv-l" data-dv="calib"><span>Calibration</span><small data-dv-n="calib"></small></button>
         <button type="button" class="dv-l" data-dv="oos"><span>Hors échantillon</span><small data-dv-n="oos"></small></button>
+        <button type="button" class="dv-l" data-dv="confiance"><span>Indice de confiance</span><small data-dv-n="confiance"></small></button>
         <button type="button" class="dv-l" data-dv="robuste"><span>Robustesse des réglages</span><small data-dv-n="robuste"></small></button>
         <button type="button" class="dv-l" data-dv="recherche"><span>Recherche de filtres</span><small data-dv-n="recherche"></small></button>
         <button type="button" class="dv-l" data-dv="fiabligue"><span>Par championnat</span><small data-dv-n="fiabligue"></small></button>
@@ -2598,6 +2622,10 @@
             <div class="field">
               <label for="uVxForme">Écart forme récente / niveau de fond</label>
               <select id="uVxForme" title="Différence de buts par match sur les 6 derniers matchs, moins celle des 40 derniers, pour chaque équipe ; on garde la plus grande des deux. Grand = une équipe s&#x27;écarte du niveau que le modèle a appris." data-vx-py="1"><option value="">Aucun maximum</option><option value="0.5">0,5 but/match au plus</option><option value="0.75">0,75 but/match au plus</option><option value="1">1 but/match au plus</option><option value="1.5">1,5 but/match au plus</option></select>
+            </div>
+            <div class="field">
+              <label for="uVxConf">Indice de confiance minimum</label>
+              <select id="uVxConf" title="Score exact et vainqueur seulement (02/12/2026) : niveau de l'indice de confiance affiché sur les cartes. Les autres types de pari ne sont pas concernés."><option value="">Peu importe</option><option value="2">Moyenne ou élevée</option><option value="3">Élevée seulement</option></select>
             </div>
             </div>
             <p class="muted vx-note" id="uVxNote" hidden>« Matchs joués cette saison », « Équipe nouvelle » et « Écart de forme » seront disponibles après le prochain lancement de wina_wizard.py.</p>
@@ -3676,7 +3704,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261203193701", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261203193701", APP = "app.js?v=20261203193613";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261203203231", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261203203231", APP = "app.js?v=20261203203138";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
