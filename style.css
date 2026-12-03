@@ -1649,6 +1649,16 @@ footer { margin-top: 3rem; color: var(--ink-faint); font-size: .76rem; text-alig
 .rf-ctrl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1rem; margin-bottom: .5rem; }
 .rf-ctrl .field { margin: 0; min-width: 150px; }
 .rf-ctrl .rf-go { min-height: 38px; }
+/* Indice de confiance (02/12/2026) */
+.rec-sig.conf-mini { display: inline-flex; width: auto; gap: 3px; padding: 6px 4px; margin-left: .25rem; vertical-align: middle; }
+.conf-mini .conf-d { width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--ink-faint); opacity: .55; transition: opacity .15s; }
+.conf-mini .conf-d.on { background: var(--ink-dim); border-color: var(--ink-dim); }
+.conf-mini.n3 .conf-d.on { background: var(--up); border-color: var(--up); }
+.conf-mini:hover .conf-d, .conf-mini[aria-expanded="true"] .conf-d { opacity: 1; }
+.ci-crit { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .4rem 1.2rem; margin: 0 0 1rem; font-size: .8rem; }
+.ci-crit-bloc strong { color: var(--ink); font-weight: 600; font-size: .82rem; }
+.ci-crit-bloc ul { margin: .25rem 0 0; padding-left: 1.1rem; color: var(--ink-dim); }
+.ci-crit-bloc li { margin: .12rem 0; }
 /* Variables expérimentales (29/11/2026) */
 .vx-bloc { border: 1px dashed var(--line); border-radius: 10px; padding: .45rem .75rem; }
 .vx-bloc > summary { cursor: pointer; font-size: .82rem; font-weight: 600; color: var(--ink); list-style: none; display: flex; align-items: center; gap: .6rem; }
