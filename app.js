@@ -459,6 +459,9 @@ const VX_DEFS = [
    val: r => (r.cal && r.cal[2] != null && r.cal[3] != null) ? ((r.cal[2] || r.cal[3]) ? 1 : 0) : null},
   {id: "Forme", fam: "vxSaison", py: true, court: "Écart de forme", sens: "max",
    val: r => (r.cal && r.cal[4] != null && r.cal[5] != null) ? Math.max(Math.abs(r.cal[4]), Math.abs(r.cal[5])) : null},
+  // Indice de confiance (02/12/2026) : seulement pour le score exact et le vainqueur
+  {id: "Conf", fam: "vxConf", court: "Confiance minimum", cats: ["Score exact", "Vainqueur du match"], sens: "min",
+   val: r => { const c = confiancePari(r); return c && c.niveau ? c.niveau : null; }},
 ];
 let VX_PY_MEMO = null;
 function vxPyDispo() {
@@ -478,6 +481,7 @@ function vxPasse(actifs, r0) {
   const r = (r0 && r0.orig) || r0;
   for (const {d, s} of actifs) {
     if (d.cat && r.categorie !== d.cat) continue;
+    if (d.cats && !d.cats.includes(r.categorie)) continue;
     const x = d.val(r);
     if (x == null || Number.isNaN(x)) return false;
     if (d.sens === "max" && x > parseFloat(s) + 1e-9) return false;
@@ -3724,6 +3728,74 @@ function upLigne(cls, icone, html, tipHtml) {
   return `<button type="button" class="rec-sig ${cls}" data-tip="${upTip(tipHtml)}">`
     + `<span class="rec-sig-ic" aria-hidden="true">${icone}</span><span class="rec-sig-t">${html}</span></button>`;
 }
+// ---------------------------------------------------------------------------------------------------------
+// INDICE DE CONFIANCE DU PARI (02/12/2026). Critères retenus parce qu'ils vont dans le même sens avant et après
+// le 20/09 sur tes paris ET sur l'ensemble des value bets (analyse du 02/12, 232 paris, 2 370 value bets) ; les
+// autres candidats (edge, espérance, cote, marge, accord binomiale négative, relevés…) s'inversaient.
+// Niveau = part des critères connus qui sont remplis : ≥ 2/3 élevée, ≥ 1/3 moyenne, sinon faible. Il classe la
+// QUALITÉ des paris retenus : les niveaux moyen et faible restaient gagnants, ce n'est pas un filtre d'exclusion.
+// ---------------------------------------------------------------------------------------------------------
+const confVx = id => (VX_DEFS.find(d => d.id === id) || {val: () => null}).val;
+const confFr = (x, d) => (+x).toLocaleString("fr-FR", {maximumFractionDigits: d == null ? 2 : d});
+const CONF_CRITERES = {
+  "Score exact": [
+    {k: "ferme", nom: "Match fermé", aide: "2,4 buts attendus ou moins",
+     val: r => confVx("LamTot")(r), ok: x => x <= 2.4, fmt: x => `${confFr(x)} buts attendus`},
+    {k: "equilibre", nom: "Match équilibré", aide: "écart de buts attendus de 0,4 ou moins",
+     val: r => confVx("LamEcart")(r), ok: x => x <= 0.4, fmt: x => `écart de ${confFr(x)}`},
+    {k: "forme", nom: "Forme stable", aide: "aucune équipe ne s'écarte de plus de 0,65 but/match de son niveau",
+     val: r => confVx("Forme")(r), ok: x => x <= 0.65, fmt: x => `écart de ${confFr(x)} but/match`},
+    {k: "saison", nom: "Saison entamée", aide: "les deux équipes ont joué au moins 10 matchs cette saison",
+     val: r => confVx("Saison")(r), ok: x => x >= 10, fmt: x => `${x} matchs joués`},
+  ],
+  "Vainqueur du match": [
+    {k: "forme", nom: "Forme stable", aide: "aucune équipe ne s'écarte de plus de 0,65 but/match de son niveau",
+     val: r => confVx("Forme")(r), ok: x => x <= 0.65, fmt: x => `écart de ${confFr(x)} but/match`},
+    {k: "repos", nom: "Repos suffisant", aide: "les deux équipes ont au moins 6 jours de repos",
+     val: r => confVx("Repos")(r), ok: x => x >= 6, fmt: x => `${x} j pour la moins reposée`},
+    {k: "accord", nom: "Confirmé par le modèle complet", aide: "la lecture Dixon-Coles complète garde au moins 4 points d'avance sur le marché",
+     val: r => (r.dc && r.dc[0] != null && r.edge_devig != null && r.p_model != null) ? r.dc[0] - (r.p_model - r.edge_devig) : null,
+     ok: x => x >= 0.04, fmt: x => `${x >= 0 ? "+" : "−"}${confFr(Math.abs(x) * 100, 1)} pts sur le marché`},
+  ],
+};
+const CONF_NOMS = {3: "élevée", 2: "moyenne", 1: "faible"};
+function confiancePari(r0) {
+  const r = (r0 && r0.orig) || r0;
+  const C = r && CONF_CRITERES[r.categorie];
+  if (!C) return null;
+  const det = C.map(c => { let x = null; try { x = c.val(r); } catch (e) { x = null; } const ok = (x == null || Number.isNaN(x)) ? null : !!c.ok(x); return {c, x, ok}; });
+  const connus = det.filter(d => d.ok !== null), nOk = connus.filter(d => d.ok).length;
+  if (!connus.length) return {niveau: null, det, nOk: 0, n: 0};
+  const part = nOk / connus.length;
+  return {niveau: part >= 0.67 ? 3 : part >= 0.34 ? 2 : 1, det, nOk, n: connus.length, part};
+}
+// Résultats de l'historique par niveau (filtres de DC rétrospectif), mis en cache par réglage.
+let CONF_CACHE = {sig: null, v: null};
+function confHistorique() {
+  let sig = "";
+  try { sig = rbSignature() + "|" + (typeof rfSignature === "function" ? rfSignature() : ""); } catch (e) { sig = String(Math.random()); }
+  if (CONF_CACHE.sig === sig && CONF_CACHE.v) return CONF_CACHE.v;
+  const par = {1: {n: 0, net: 0, mise: 0}, 2: {n: 0, net: 0, mise: 0}, 3: {n: 0, net: 0, mise: 0}};
+  try {
+    btFiltered().forEach(r => { const c = confiancePari(r); if (!c || !c.niveau) return; const m = btStakeFor(r), q = par[c.niveau]; q.n++; q.net += r.profit * m; q.mise += m; });
+  } catch (e) { /* rien */ }
+  CONF_CACHE = {sig, v: par};
+  return par;
+}
+function confTip(c) {
+  const lignes = c.det.map(d => `<div class="dc-tip-row"><span>${d.ok === null ? "?" : d.ok ? "✓" : "✗"} ${d.c.nom}</span><strong>${d.x == null || Number.isNaN(d.x) ? "inconnu" : d.c.fmt(d.x)}</strong></div>`).join("");
+  const H = confHistorique(), h = k => H[k].n ? `${H[k].n} paris, ${fmtPct(H[k].net / H[k].mise)}` : "aucun pari";
+  return `<div class="dc-tip-head">Indice de confiance : ${CONF_NOMS[c.niveau]} (${c.nOk} critère${c.nOk > 1 ? "s" : ""} sur ${c.n})</div>${lignes}
+    <div class="dc-tip-note">Sur ton historique (filtres de DC rétrospectif) : élevée ${h(3)} · moyenne ${h(2)} · faible ${h(1)}. L'indice classe la qualité des paris, il ne dit pas d'en écarter : les autres niveaux ont aussi rapporté, en moyenne nettement moins. Suivi : DC rétrospectif › Indice de confiance.</div>`;
+}
+// Sur la carte : trois petits points discrets à côté du type de pari (03/12/2026, demande : « affichage très
+// discret, le reste dans l'infobulle »). Même infobulle que les signaux (classe rec-sig + data-tip).
+function confMiniCarte(v) {
+  const c = confiancePari(v);
+  if (!c || !c.niveau) return "";
+  const pts = [1, 2, 3].map(i => `<span class="conf-d${i <= c.niveau ? " on" : ""}"></span>`).join("");
+  return `<button type="button" class="rec-sig conf-mini n${c.niveau}" data-tip="${upTip(confTip(c))}" aria-label="Indice de confiance : ${CONF_NOMS[c.niveau]}">${pts}</button>`;
+}
 function upSignauxCarte(v, cbk, cbkR, injuryBlock) {
   const L = [];
   const fr = x => String(x).replace(".", ",");
@@ -5315,7 +5387,7 @@ function renderUpcoming() {
         <div class="rec-when">${fmtKickoff(v.kickoff)}</div>
       </div>
       <div class="rec-league">${ligueLabel(v.pays, v.ligue)} · <span class="tag-cat">${v.categorie}</span>
-        ${catBadgeHtml(v.categorie, CURRENT_UPCOMING_VERDICTS, "filtres communs actifs")}</div>
+        ${catBadgeHtml(v.categorie, CURRENT_UPCOMING_VERDICTS, "filtres communs actifs")}${(() => { try { return confMiniCarte(v); } catch (e) { return ""; } })()}</div>
       </div>
       <div class="rec-s rec-s-pari">
       <div class="rec-bet">
@@ -9569,6 +9641,7 @@ function renderBacktest() {
   try { renderFiabLigues(); } catch (e) { console.error("Fiabilité par championnat :", e); }
   try { renderRobustesse(); } catch (e) { console.error("Robustesse :", e); }
   try { renderRecherche(); } catch (e) { console.error("Recherche de filtres :", e); }
+  try { CONF_CACHE.sig = null; renderConfiance(); } catch (e) { console.error("Indice de confiance :", e); }
   renderNbValidation();
   renderLecturesForces();
   renderLecturesSaison();
@@ -13961,7 +14034,7 @@ const rfDateFr = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
 const RF_FAMILLES = [["cat", "Catégories incluses"], ["btEdge", "Edge minimum"], ["btEvPos", "Espérance minimum"], ["btEvMax", "Espérance maximum"],
   ["btFiltreQueue", "Marchés de queue"], ["btEdgeDevigMax", "Edge dévigué maximum"], ["btProbaModele", "Probabilité modèle"],
   ["hist", "Historique minimum"], ["mvt", "Mouvement de la cote"], ["cote", "Plage de cotes"], ["forces", "Forces attaque / défense"],
-  ["vxButs", "Buts attendus (exp.)"], ["vxCal", "Repos et trêve (exp.)"], ["vxSaison", "Saison et forme (exp.)"]];
+  ["vxButs", "Buts attendus (exp.)"], ["vxCal", "Repos et trêve (exp.)"], ["vxSaison", "Saison et forme (exp.)"], ["vxConf", "Indice de confiance (exp.)"]];
 let RF_FAM_OFF = new Set(), RF_CAT_OFF = new Set();
 try {
   RF_FAM_OFF = new Set(JSON.parse(localStorage.getItem("ww_rf_fam_off") || "[]"));
@@ -14056,7 +14129,7 @@ function rfVariantesToutes(S) {
     // Variables expérimentales (VX_DEFS) : toutes les options de leur menu
     VX_DEFS.forEach(d => {
       const el = $("btVx" + d.id);
-      if (!el || el.disabled || (d.cat && !cats.includes(d.cat))) return;
+      if (!el || el.disabled || (d.cat && !cats.includes(d.cat)) || (d.cats && !d.cats.some(c => cats.includes(c)))) return;
       const cur = vxReglage("bt", d), oc = [...el.options].find(o => o.value === cur);
       [...el.options].forEach(o => { if (o.value !== cur) add(el.id, d.court + (d.cat ? " · " + rfNomCat(d.cat) : ""), oc ? rfOpt(oc) : cur, rfOpt(o), {[el.id]: o.value}); });
     });
@@ -14399,6 +14472,50 @@ function rfAppliquer(S) {
   };
   $("rfRevenir").addEventListener("click", revenir);
   p.addEventListener("click", e => { if (e.target.closest("[data-rf-revenir]")) revenir(); });
+})();
+// Page « Indice de confiance » (02/12/2026)
+const CONF_DEPUIS = "2026-12-02";
+function renderConfiance() {
+  const p = $("ciPanel");
+  if (!p) return;
+  if (!(p.offsetParent !== null && (p.open || window.WW_DV_SEC === "confiance"))) return;
+  let rows = [];
+  try { rows = btFiltered(); } catch (e) { rows = []; }
+  const L = rows.map(r => { const c = confiancePari(r), m = btStakeFor(r); return {r, c, niv: c && c.niveau ? c.niveau : 0, m, v: r.profit * m, mois: (r.date || "").slice(0, 7), cat: r.categorie}; });
+  const agr = S => { const o = {n: 0, net: 0, mise: 0}; S.forEach(x => { o.n++; o.net += x.v; o.mise += x.m; }); o.roi = o.mise ? o.net / o.mise : null; return o; };
+  $("ciCrit").innerHTML = Object.entries(CONF_CRITERES).map(([cat, C]) => `<div class="ci-crit-bloc"><strong>${cat}</strong><ul>${C.map(c => `<li>${c.nom} <span class="muted">· ${c.aide}</span></li>`).join("")}</ul></div>`).join("");
+  const N = [3, 2, 1].map(n => agr(L.filter(x => x.niv === n))), sans = L.filter(x => !x.niv).length;
+  pgKpis($("ciKpis"), [3, 2, 1].map((n, i) => ({k: `Confiance ${CONF_NOMS[n]} ${"●".repeat(n)}${"○".repeat(3 - n)}`, v: N[i].n ? blE(N[i].net) : "—",
+    s: N[i].n ? `${N[i].n} paris · ROI ${fmtPct(N[i].roi)}` : "aucun pari", cls: N[i].net > 0 ? "pos" : N[i].net < 0 ? "neg" : ""})));
+  const cel = o => o.n ? `<span><strong class="${o.net >= 0 ? "pos" : "neg"}">${blE(o.net)}</strong> <small>${o.n} p · ${fmtPct(o.roi)}</small></span>` : '<span class="muted">—</span>';
+  const moisL = [...new Set(L.map(x => x.mois).filter(Boolean))].sort();
+  let bons = 0, compares = 0;
+  const lignesMois = moisL.map(m => { const g = [3, 2, 1].map(n => agr(L.filter(x => x.mois === m && x.niv === n)));
+    if (g[0].n && (g[1].n || g[2].n)) { compares++; const autres = agr(L.filter(x => x.mois === m && x.niv && x.niv < 3)); if (g[0].roi > autres.roi) bons++; }
+    return `<tr><td>${flMoisFr(m)}</td>${g.map((o, i) => `<td data-label="${CONF_NOMS[3 - i]}">${cel(o)}</td>`).join("")}</tr>`; }).join("");
+  const apres = [3, 2, 1].map(n => agr(L.filter(x => x.r.date >= CONF_DEPUIS && x.niv === n)));
+  $("ciMois").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Mois</th><th>Élevée</th><th>Moyenne</th><th>Faible</th></tr></thead><tbody>${lignesMois}
+    <tr class="flt-total"><td>Depuis le 02/12 (vrai test)</td>${apres.map((o, i) => `<td data-label="${CONF_NOMS[3 - i]}">${cel(o)}</td>`).join("")}</tr></tbody></table>`;
+  $("ciCat").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Type de pari</th><th>Élevée</th><th>Moyenne</th><th>Faible</th></tr></thead><tbody>${Object.keys(CONF_CRITERES).map(cat =>
+    `<tr><td>${cat}</td>${[3, 2, 1].map(n => `<td data-label="${CONF_NOMS[n]}">${cel(agr(L.filter(x => x.cat === cat && x.niv === n)))}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+    + (sans ? `<p class="cal-note">${sans} pari${sans > 1 ? "s" : ""} sans indice (autres types de pari, ou aucun critère connu).</p>` : "");
+  // verdict
+  const vb = $("ciVerdict"), A = apres.reduce((s, o) => s + o.n, 0);
+  let cls = "neutre", txt;
+  const tot = N.reduce((s, o) => s + o.net, 0);
+  if (!N[0].n) txt = "Aucun pari à confiance élevée avec ces filtres.";
+  else {
+    const autres = agr(L.filter(x => x.niv && x.niv < 3));
+    const part = tot > 0 ? N[0].net / tot : null;
+    txt = `<strong>Confiance élevée : ${fmtPct(N[0].roi)} sur ${N[0].n} paris, contre ${autres.n ? fmtPct(autres.roi) : "—"} pour les autres</strong>${part != null && part > 0 ? ` ; ${Math.round(part * 100)} % du gain vient de ces paris` : ""}. Meilleure que les autres ${bons} mois sur ${compares}.`;
+    cls = (N[0].roi > (autres.roi ?? -Infinity) && bons === compares && compares >= 2) ? "bon" : "neutre";
+    txt += A >= 30 ? "" : ` <span class="muted">Ces mois ont servi à choisir les critères : le jugement honnête viendra des paris d'après le 02/12 (${A} pour l'instant).</span>`;
+  }
+  vb.className = "verdict-box " + cls; vb.innerHTML = txt; vb.style.display = "";
+}
+(function initConfiance() {
+  const p = $("ciPanel");
+  if (p) p.addEventListener("toggle", () => { if (p.open) renderConfiance(); });
 })();
 (function initFiabLigues() {
   ["flMin", "flTri", "flMiens", "flpTri"].forEach(id => { const el = $(id); if (el) el.addEventListener("change", renderFiabLigues); });
@@ -20316,6 +20433,7 @@ const DV_SECTIONS = {
   // question tranchée). Leurs panneaux restent dans la page, masqués (classe ww-retire).
   lect: () => [$("panelLecturesForces")],
   fiabligue: () => [$("btFiabLigues") && $("btFiabLigues").closest("details")],
+  confiance: () => [$("ciPanel")],
   robuste: () => [$("rbPanel")],
   recherche: () => [$("rfPanel")],
   fatigue: () => [$("btFatiguePanel")],
@@ -20369,6 +20487,7 @@ function dvMontrer() {
   setTimeout(() => { if (window.redessinerPageActive) window.redessinerPageActive(); }, 60);
   if (DV_SEC === "robuste" && typeof renderRobustesse === "function") setTimeout(() => { try { renderRobustesse(true); } catch (e) { /* rien */ } }, 90);
   if (DV_SEC === "recherche" && typeof renderRecherche === "function") setTimeout(() => { try { renderRecherche(true); } catch (e) { /* rien */ } }, 90);
+  if (DV_SEC === "confiance" && typeof renderConfiance === "function") setTimeout(() => { try { renderConfiance(); } catch (e) { /* rien */ } }, 90);
 }
 function dvMaj() {
   if (!$("page-dcv2")) return;
@@ -20807,7 +20926,7 @@ const FX_ONGLETS = [
   {id: "cotes", titre: "Cotes", ids: ["CoteMin", "MvtMin", "Moment", "CoteJouee", "CoteJoueePortee", "CoteJoueeManque"]},
   {id: "types", titre: "Par type de pari"},
   {id: "sites", titre: "Autres sites"},
-  {id: "exp", titre: "Expérimental", ids: ["VxLamTot", "VxLamEcart", "VxRepos", "VxTreve", "VxSaison", "VxNouveau", "VxForme"],
+  {id: "exp", titre: "Expérimental", ids: ["VxConf", "VxLamTot", "VxLamEcart", "VxRepos", "VxTreve", "VxSaison", "VxNouveau", "VxForme"],
    intro: "Pistes à tester, toutes désactivées par défaut (29/11/2026). Elles s'essaient aussi dans DC rétrospectif v2 › Recherche de filtres et Robustesse des réglages. Les alertes téléphone ne les appliquent pas."},
   {id: "modele", titre: "Modèle (avancé)", ids: ["Alpha", "Forces", "Defense", "Accord", "Abs", "Rho", "Niveau", "Saison", "Mise", "Mise2", "Devig", "Enrichi", "Loi", "Dedup", "Calib", "Pred"]},
 ];
