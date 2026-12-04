@@ -1650,11 +1650,18 @@ footer { margin-top: 3rem; color: var(--ink-faint); font-size: .76rem; text-alig
 .rf-ctrl .field { margin: 0; min-width: 150px; }
 .rf-ctrl .rf-go { min-height: 38px; }
 /* Indice de confiance (02/12/2026) */
-.rec-sig.conf-mini { display: inline-flex; width: auto; gap: 3px; padding: 6px 4px; margin-left: .25rem; vertical-align: middle; }
-.conf-mini .conf-d { width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--ink-faint); opacity: .55; transition: opacity .15s; }
-.conf-mini .conf-d.on { background: var(--ink-dim); border-color: var(--ink-dim); }
-.conf-mini.n3 .conf-d.on { background: var(--up); border-color: var(--up); }
-.conf-mini:hover .conf-d, .conf-mini[aria-expanded="true"] .conf-d { opacity: 1; }
+/* pastille façon feu tricolore (03/12/2026) */
+.conf-feu { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; flex: none; }
+.conf-feu.n3 { background: var(--up); box-shadow: 0 0 0 3px rgba(55,217,155,.16); }
+.conf-feu.n2 { background: #ff9f43; box-shadow: 0 0 0 3px rgba(255,159,67,.16); }
+.conf-feu.n1 { background: var(--down); box-shadow: 0 0 0 3px rgba(255,111,97,.16); }
+.rec-badges { white-space: nowrap; }
+.rec-sig.conf-mini { display: inline-flex; width: auto; padding: 5px 5px; margin-left: .3rem; vertical-align: middle; border-radius: 50%; }
+.conf-mini .conf-feu { transition: transform .15s; }
+.conf-mini:hover .conf-feu, .conf-mini[aria-expanded="true"] .conf-feu { transform: scale(1.25); }
+.dc-tip-head .conf-feu { margin: -2px .35rem 0 .1rem; }
+.conf-tip-n { font-weight: 400; color: var(--ink-faint); }
+.pg-k .k .conf-feu, th .conf-feu, .rb-intro .conf-feu { width: 8px; height: 8px; margin: -2px .3rem 0 .15rem; box-shadow: none; }
 .ci-crit { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .4rem 1.2rem; margin: 0 0 1rem; font-size: .8rem; }
 .ci-crit-bloc strong { color: var(--ink); font-weight: 600; font-size: .82rem; }
 .ci-crit-bloc ul { margin: .25rem 0 0; padding-left: 1.1rem; color: var(--ink-dim); }
