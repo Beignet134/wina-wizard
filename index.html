@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261204193855">
+<link rel="stylesheet" href="style.css?v=20261204205303">
 </head>
 <body>
 <div class="topbar">
@@ -1798,7 +1798,7 @@
       <span class="panel-fold-label" aria-hidden="true"></span>
       <svg class="panel-fold-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="panel-fold-body">
-      <p class="muted rb-intro">Chaque pari Score exact ou Vainqueur reçoit un niveau de confiance (●●● élevée, ●●○ moyenne, ●○○ faible) selon la part des critères remplis.
+      <p class="muted rb-intro">Chaque pari Score exact ou Vainqueur reçoit un niveau de confiance, affiché par une pastille sur sa carte (<span class="conf-feu n3"></span> élevée, <span class="conf-feu n2"></span> moyenne, <span class="conf-feu n1"></span> faible) selon la part des critères remplis.
         Ces critères ont été choisis le 02/12/2026 parce qu'ils allaient dans le même sens avant et après le 20/09, sur tes paris comme sur l'ensemble des value bets.
         L'indice classe la qualité des paris retenus par tes filtres ; il ne dit pas d'en écarter.</p>
       <div class="ci-crit" id="ciCrit"></div>
@@ -3704,7 +3704,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261204193946", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261204193946", APP = "app.js?v=20261204193855";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261204205400", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261204205400", APP = "app.js?v=20261204205303";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
