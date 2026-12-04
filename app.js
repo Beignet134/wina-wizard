@@ -3785,16 +3785,17 @@ function confHistorique() {
 function confTip(c) {
   const lignes = c.det.map(d => `<div class="dc-tip-row"><span>${d.ok === null ? "?" : d.ok ? "✓" : "✗"} ${d.c.nom}</span><strong>${d.x == null || Number.isNaN(d.x) ? "inconnu" : d.c.fmt(d.x)}</strong></div>`).join("");
   const H = confHistorique(), h = k => H[k].n ? `${H[k].n} paris, ${fmtPct(H[k].net / H[k].mise)}` : "aucun pari";
-  return `<div class="dc-tip-head">Indice de confiance : ${CONF_NOMS[c.niveau]} (${c.nOk} critère${c.nOk > 1 ? "s" : ""} sur ${c.n})</div>${lignes}
+  return `<div class="dc-tip-head">${confFeu(c.niveau)} Confiance ${CONF_NOMS[c.niveau]} <span class="conf-tip-n">· ${c.nOk} critère${c.nOk > 1 ? "s" : ""} sur ${c.n}</span></div>${lignes}
     <div class="dc-tip-note">Sur ton historique (filtres de DC rétrospectif) : élevée ${h(3)} · moyenne ${h(2)} · faible ${h(1)}. L'indice classe la qualité des paris, il ne dit pas d'en écarter : les autres niveaux ont aussi rapporté, en moyenne nettement moins. Suivi : DC rétrospectif › Indice de confiance.</div>`;
 }
-// Sur la carte : trois petits points discrets à côté du type de pari (03/12/2026, demande : « affichage très
-// discret, le reste dans l'infobulle »). Même infobulle que les signaux (classe rec-sig + data-tip).
+// Sur la carte : une pastille façon feu tricolore à côté du type de pari (03/12/2026, demandes : « affichage très
+// discret, le reste dans l'infobulle », puis « pastille verte, orange et rouge »). Même infobulle que les signaux
+// (classe rec-sig + data-tip).
+const confFeu = n => `<span class="conf-feu n${n}" aria-hidden="true"></span>`;
 function confMiniCarte(v) {
   const c = confiancePari(v);
   if (!c || !c.niveau) return "";
-  const pts = [1, 2, 3].map(i => `<span class="conf-d${i <= c.niveau ? " on" : ""}"></span>`).join("");
-  return `<button type="button" class="rec-sig conf-mini n${c.niveau}" data-tip="${upTip(confTip(c))}" aria-label="Indice de confiance : ${CONF_NOMS[c.niveau]}">${pts}</button>`;
+  return `<button type="button" class="rec-sig conf-mini n${c.niveau}" data-tip="${upTip(confTip(c))}" aria-label="Indice de confiance : ${CONF_NOMS[c.niveau]}">${confFeu(c.niveau)}</button>`;
 }
 function upSignauxCarte(v, cbk, cbkR, injuryBlock) {
   const L = [];
@@ -5387,7 +5388,7 @@ function renderUpcoming() {
         <div class="rec-when">${fmtKickoff(v.kickoff)}</div>
       </div>
       <div class="rec-league">${ligueLabel(v.pays, v.ligue)} · <span class="tag-cat">${v.categorie}</span>
-        ${catBadgeHtml(v.categorie, CURRENT_UPCOMING_VERDICTS, "filtres communs actifs")}${(() => { try { return confMiniCarte(v); } catch (e) { return ""; } })()}</div>
+        <span class="rec-badges">${catBadgeHtml(v.categorie, CURRENT_UPCOMING_VERDICTS, "filtres communs actifs")}${(() => { try { return confMiniCarte(v); } catch (e) { return ""; } })()}</span></div>
       </div>
       <div class="rec-s rec-s-pari">
       <div class="rec-bet">
@@ -14485,7 +14486,7 @@ function renderConfiance() {
   const agr = S => { const o = {n: 0, net: 0, mise: 0}; S.forEach(x => { o.n++; o.net += x.v; o.mise += x.m; }); o.roi = o.mise ? o.net / o.mise : null; return o; };
   $("ciCrit").innerHTML = Object.entries(CONF_CRITERES).map(([cat, C]) => `<div class="ci-crit-bloc"><strong>${cat}</strong><ul>${C.map(c => `<li>${c.nom} <span class="muted">· ${c.aide}</span></li>`).join("")}</ul></div>`).join("");
   const N = [3, 2, 1].map(n => agr(L.filter(x => x.niv === n))), sans = L.filter(x => !x.niv).length;
-  pgKpis($("ciKpis"), [3, 2, 1].map((n, i) => ({k: `Confiance ${CONF_NOMS[n]} ${"●".repeat(n)}${"○".repeat(3 - n)}`, v: N[i].n ? blE(N[i].net) : "—",
+  pgKpis($("ciKpis"), [3, 2, 1].map((n, i) => ({k: `${confFeu(n)} Confiance ${CONF_NOMS[n]}`, v: N[i].n ? blE(N[i].net) : "—",
     s: N[i].n ? `${N[i].n} paris · ROI ${fmtPct(N[i].roi)}` : "aucun pari", cls: N[i].net > 0 ? "pos" : N[i].net < 0 ? "neg" : ""})));
   const cel = o => o.n ? `<span><strong class="${o.net >= 0 ? "pos" : "neg"}">${blE(o.net)}</strong> <small>${o.n} p · ${fmtPct(o.roi)}</small></span>` : '<span class="muted">—</span>';
   const moisL = [...new Set(L.map(x => x.mois).filter(Boolean))].sort();
@@ -14494,9 +14495,9 @@ function renderConfiance() {
     if (g[0].n && (g[1].n || g[2].n)) { compares++; const autres = agr(L.filter(x => x.mois === m && x.niv && x.niv < 3)); if (g[0].roi > autres.roi) bons++; }
     return `<tr><td>${flMoisFr(m)}</td>${g.map((o, i) => `<td data-label="${CONF_NOMS[3 - i]}">${cel(o)}</td>`).join("")}</tr>`; }).join("");
   const apres = [3, 2, 1].map(n => agr(L.filter(x => x.r.date >= CONF_DEPUIS && x.niv === n)));
-  $("ciMois").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Mois</th><th>Élevée</th><th>Moyenne</th><th>Faible</th></tr></thead><tbody>${lignesMois}
+  $("ciMois").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Mois</th><th>${confFeu(3)} Élevée</th><th>${confFeu(2)} Moyenne</th><th>${confFeu(1)} Faible</th></tr></thead><tbody>${lignesMois}
     <tr class="flt-total"><td>Depuis le 02/12 (vrai test)</td>${apres.map((o, i) => `<td data-label="${CONF_NOMS[3 - i]}">${cel(o)}</td>`).join("")}</tr></tbody></table>`;
-  $("ciCat").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Type de pari</th><th>Élevée</th><th>Moyenne</th><th>Faible</th></tr></thead><tbody>${Object.keys(CONF_CRITERES).map(cat =>
+  $("ciCat").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Type de pari</th><th>${confFeu(3)} Élevée</th><th>${confFeu(2)} Moyenne</th><th>${confFeu(1)} Faible</th></tr></thead><tbody>${Object.keys(CONF_CRITERES).map(cat =>
     `<tr><td>${cat}</td>${[3, 2, 1].map(n => `<td data-label="${CONF_NOMS[n]}">${cel(agr(L.filter(x => x.cat === cat && x.niv === n)))}</td>`).join("")}</tr>`).join("")}</tbody></table>`
     + (sans ? `<p class="cal-note">${sans} pari${sans > 1 ? "s" : ""} sans indice (autres types de pari, ou aucun critère connu).</p>` : "");
   // verdict
