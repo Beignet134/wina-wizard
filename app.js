@@ -3797,6 +3797,31 @@ function confMiniCarte(v) {
   if (!c || !c.niveau) return "";
   return `<button type="button" class="rec-sig conf-mini n${c.niveau}" data-tip="${upTip(confTip(c))}" aria-label="Indice de confiance : ${CONF_NOMS[c.niveau]}">${confFeu(c.niveau)}</button>`;
 }
+// Dans les tableaux de paris (DC rétrospectif et Bilan › Tous les paris, Bankroll › Tous tes paris ; 05/12/2026,
+// demande : « affiche également dans le tableau l'indice de confiance ») : même pastille et même infobulle que les
+// cartes. L'infobulle n'est calculée qu'à l'ouverture (jusqu'à 400 lignes par tableau) : la cellule porte la source
+// (data-tip-src) et le rang de la ligne (data-tip-i), relus dans TIP_SOURCES par le système d'infobulles.
+const TIP_SOURCES = {};
+const CONF_LIGNES = {bt: [], bk: []};
+function confSure(r) { try { return r ? confiancePari(r) : null; } catch (e) { return null; } }
+["bt", "bk"].forEach(src => {
+  TIP_SOURCES["conf_" + src] = i => { const c = confSure(CONF_LIGNES[src][i]); return c && c.niveau ? confTip(c) : ""; };
+});
+function confCellule(c, src, i) {
+  if (!c || !c.niveau) return `<td data-label="Confiance" class="conf-cell"></td>`;
+  return `<td data-label="Confiance" class="conf-cell"><button type="button" class="rec-sig conf-mini n${c.niveau}" data-tip-src="conf_${src}" data-tip-i="${i}" aria-label="Indice de confiance : ${CONF_NOMS[c.niveau]}">${confFeu(c.niveau)}</button></td>`;
+}
+// Paris joués (Bankroll) : la ligne du modèle qui porte les variables de l'indice, par « date|match|pari ».
+// Backtest d'abord (paris terminés), puis paris à venir (paris en attente). Construit une fois (données fixes).
+let CONF_INDEX_JOUES = null;
+function confLigneJouee(date, match, pari) {
+  if (!CONF_INDEX_JOUES) {
+    CONF_INDEX_JOUES = new Map();
+    const ajouter = r => { const k = r.date + "|" + r.match + "|" + r.colonne; if (!CONF_INDEX_JOUES.has(k)) CONF_INDEX_JOUES.set(k, r); };
+    try { (WIZARD_DATA.dc_backtest || []).forEach(ajouter); (WIZARD_DATA.value_bets || []).forEach(ajouter); } catch (e) { /* rien */ }
+  }
+  return CONF_INDEX_JOUES.get(date + "|" + match + "|" + pari) || null;
+}
 function upSignauxCarte(v, cbk, cbkR, injuryBlock) {
   const L = [];
   const fr = x => String(x).replace(".", ",");
@@ -3874,8 +3899,15 @@ function upSignauxCarte(v, cbk, cbkR, injuryBlock) {
   return L.join("");
 }
 (function initRecTips() {
-  const grid = $("recGrid");
-  if (!grid) return;
+  // Cartes des paris à venir, et tableaux de paris avec la pastille de confiance (05/12/2026).
+  const zones = ["recGrid", "btTable", "bkTable"].map(id => $(id)).filter(Boolean);
+  if (!zones.length) return;
+  const SEL = ".rec-sig[data-tip], .rec-sig[data-tip-src]";
+  const contenu = chip => {
+    if (chip.dataset.tip != null) return decodeURIComponent(chip.dataset.tip);
+    const f = TIP_SOURCES[chip.dataset.tipSrc];
+    try { return f ? f(+chip.dataset.tipI) : ""; } catch (e) { return ""; }
+  };
   let tip = null, ouvert = null;
   const el = () => {
     if (!tip) { tip = document.createElement("div"); tip.id = "recTip"; tip.className = "dc-tooltip rec-tip"; tip.hidden = true; tip.setAttribute("role", "tooltip"); document.body.appendChild(tip); }
@@ -3884,7 +3916,7 @@ function upSignauxCarte(v, cbk, cbkR, injuryBlock) {
   const fermer = () => { if (tip) tip.hidden = true; if (ouvert) ouvert.setAttribute("aria-expanded", "false"); ouvert = null; };
   const ouvrir = chip => {
     const t = el();
-    t.innerHTML = decodeURIComponent(chip.dataset.tip || "");
+    t.innerHTML = contenu(chip);
     if (!t.textContent.trim()) return;
     t.hidden = false;
     const r = chip.getBoundingClientRect(), tw = t.offsetWidth || 280, th = t.offsetHeight || 160;
@@ -3895,17 +3927,19 @@ function upSignauxCarte(v, cbk, cbkR, injuryBlock) {
     ouvert = chip; chip.setAttribute("aria-expanded", "true");
   };
   const survol = () => window.matchMedia("(hover:hover)").matches;
-  grid.addEventListener("mouseover", e => { const c = e.target.closest(".rec-sig[data-tip]"); if (c && survol() && c !== ouvert) ouvrir(c); });
-  grid.addEventListener("mouseout", e => { const c = e.target.closest(".rec-sig[data-tip]"); if (c && survol() && !c.contains(e.relatedTarget)) fermer(); });
-  grid.addEventListener("click", e => {
-    const c = e.target.closest(".rec-sig[data-tip]");
-    if (!c) return;
-    e.preventDefault();
-    if (ouvert === c && !survol()) fermer(); else ouvrir(c);
+  zones.forEach(grid => {
+    grid.addEventListener("mouseover", e => { const c = e.target.closest(SEL); if (c && survol() && c !== ouvert) ouvrir(c); });
+    grid.addEventListener("mouseout", e => { const c = e.target.closest(SEL); if (c && survol() && !c.contains(e.relatedTarget)) fermer(); });
+    grid.addEventListener("click", e => {
+      const c = e.target.closest(SEL);
+      if (!c) return;
+      e.preventDefault();
+      if (ouvert === c && !survol()) fermer(); else ouvrir(c);
+    });
+    // Clavier seulement (sur téléphone, le toucher donne aussi le focus : le clic qui suit refermerait l'infobulle).
+    grid.addEventListener("focusin", e => { const c = e.target.closest(SEL); if (c && c.matches(":focus-visible") && c !== ouvert) ouvrir(c); });
+    grid.addEventListener("focusout", e => { if (e.target.closest(SEL)) fermer(); });
   });
-  // Clavier seulement (sur téléphone, le toucher donne aussi le focus : le clic qui suit refermerait l'infobulle).
-  grid.addEventListener("focusin", e => { const c = e.target.closest(".rec-sig[data-tip]"); if (c && c.matches(":focus-visible") && c !== ouvert) ouvrir(c); });
-  grid.addEventListener("focusout", e => { if (e.target.closest(".rec-sig[data-tip]")) fermer(); });
   document.addEventListener("click", e => { if (ouvert && !e.target.closest(".rec-sig") && !e.target.closest("#recTip")) fermer(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") fermer(); });
   window.addEventListener("scroll", () => { if (ouvert && !survol()) fermer(); }, {passive: true});
@@ -9450,7 +9484,7 @@ function renderBacktest() {
     $("btCatBody").innerHTML = sansPariVide.length
       ? sansPariVide.map(ligneSansPari).join("")
       : '<tr><td colspan="7" class="muted">Pas encore de données.</td></tr>';
-    $("btBody").innerHTML = '<tr><td colspan="9" class="muted">Pas encore de données.</td></tr>';
+    $("btBody").innerHTML = '<tr><td colspan="10" class="muted">Pas encore de données.</td></tr>';
     empty.style.display = "block";
     if (BT_ROWS.length) {
       empty.innerHTML = "<strong>Aucun pari ne correspond aux filtres actuels.</strong>"
@@ -13072,9 +13106,16 @@ function renderBacktestRows() {
   const devigActif = $("btDevig") && $("btDevig").value === "1";
   const rowsPortee = btRowsPortee();
   btPorteeResume(rowsPortee);
+  // Indice de confiance (05/12/2026) : calculé une fois par ligne et par affichage.
+  const confDe = new Map();
+  const confRow = r => { if (!confDe.has(r)) confDe.set(r, confSure(r)); return confDe.get(r); };
   const rows = rowsPortee.slice().sort((a, b) => {
     let va, vb;
-    if (btSortKey === "edge") {
+    if (btSortKey === "conf") {
+      // Part des critères remplis (même ordre que les niveaux) ; pas d'indice = en dernier.
+      const ca = confRow(a), cb = confRow(b);
+      va = ca && ca.niveau ? ca.part : null; vb = cb && cb.niveau ? cb.part : null;
+    } else if (btSortKey === "edge") {
       // L'edge trié est celui du mode affiché, sinon le tri contredirait
       // visuellement la colonne.
       va = devigActif ? (a.edge_devig ?? a.edge) : a.edge;
@@ -13092,7 +13133,8 @@ function renderBacktestRows() {
     return btSortDir * (va - vb);
   });
 
-  $("btBody").innerHTML = rows.slice(0, 400).map(r => {
+  CONF_LIGNES.bt = rows.slice(0, 400);
+  $("btBody").innerHTML = rows.slice(0, 400).map((r, i) => {
     const gain = r.profit * btStakeFor(r);
     return `<tr>
       <td data-label="Date">${r.date}</td>
@@ -13129,6 +13171,7 @@ function renderBacktestRows() {
       }))}">${r.match}</span></td>
       <td data-label="Score réel"><span class="pill">${r.score_reel}</span></td>
       <td data-label="Pari">${r.colonne}</td>
+      ${confCellule(confRow(r), "bt", i)}
       <td data-label="Cote" class="num">${r.cote.toFixed(2)}</td>
       <td data-label="Proba modèle" class="num">${(r.p_model*100).toFixed(1)} %</td>
       ${(() => {
@@ -13150,7 +13193,7 @@ function renderBacktestRows() {
       <td data-label="Issue">${r.gagne ? '<span class="pos">Gagné</span>' : '<span class="neg">Perdu</span>'}</td>
       <td data-label="Gain/perte" class="num ${gain>=0?'pos':'neg'}">${fmtEur(gain)}</td>
     </tr>`;
-  }).join("") || '<tr><td colspan="9" class="muted">Aucun pari ne correspond à ce filtre.</td></tr>';
+  }).join("") || '<tr><td colspan="10" class="muted">Aucun pari ne correspond à ce filtre.</td></tr>';
   $("btRowInfo").textContent = `${rows.length.toLocaleString("fr-FR")} pari(s)` + (BT_PORTEE === "aucun" ? " sans aucun filtre" : "")
     + (rows.length > 400 ? " (les 400 premiers affichés ; l'export CSV contient tout)" : "");
 
@@ -13234,6 +13277,8 @@ function exporterBacktestCsv() {
     "Edge dévigué (Dixon-Coles complet)", "Espérance (Dixon-Coles complet)",
     // Option « Moment du pari » (08/11/2026) : relevé auquel le pari est joué.
     "Moment du pari", "Heures avant le match", "Cote au dernier relevé",
+    // Indice de confiance (05/12/2026) : élevée / moyenne / faible, vide pour les autres types de pari.
+    "Indice de confiance", "Critères remplis",
   ];
   const lignes = rows.map(r => {
     // appliquerXg() (voir plus haut) substitue p_model/edge/edge_devig/
@@ -13308,6 +13353,7 @@ function exporterBacktestCsv() {
       r.moment_h ? `au moins ${r.moment_h} h avant` : "dernier relevé",
       r.heures_avant != null ? String(r.heures_avant).replace(".", ",") : "",
       num(r.cote_dernier_releve ?? r.cote),
+      ...(c => c && c.niveau ? [CONF_NOMS[c.niveau], `${c.nOk} sur ${c.n}`] : ["", ""])(confSure(r)),
     ].map(champ).join(";");
   });
   // ﻿ (BOM) : sans lui, Excel Windows interprète les caractères
@@ -17408,11 +17454,13 @@ function renderBankroll() {
     const e = ecartPrixPt(l.coteCloture, l.coteJouee);
     return `<span class="${e >= 0 ? "pos" : "neg"}">${fmtPt(e)}</span>`;
   };
-  body.innerHTML = lignes.map(l => `
+  CONF_LIGNES.bk = lignes.map(l => confLigneJouee(l.date, l.match, l.pari));
+  body.innerHTML = lignes.map((l, i) => `
     <tr>
       <td data-label="Date">${l.date}</td>
       <td data-label="Match">${l.match}</td>
       <td data-label="Pari">${typeof rattLibellePari === "function" ? rattLibellePari({match: l.match, colonne: l.pari}) : l.pari}</td>
+      ${confCellule(confSure(CONF_LIGNES.bk[i]), "bk", i)}
       <td data-label="Cote jouée" class="num">${cellCote(l)}</td>
       <td data-label="Clôture" class="num">${l.coteCloture != null ? l.coteCloture.toFixed(2) : "—"}</td>
       <td data-label="CLV" class="num">${cellClv(l)}</td>
@@ -17421,8 +17469,8 @@ function renderBankroll() {
       <td data-label="Résultat" class="num ${l.resultatEuros == null ? "" : (l.resultatEuros >= 0 ? "pos" : "neg")}">${l.resultatEuros != null ? fmtEur(l.resultatEuros) : "—"}</td>
       <td data-label="Bankroll" class="num">${l.bankrollApres != null ? l.bankrollApres.toLocaleString("fr-FR",{maximumFractionDigits:2}) + " €" : "—"}</td>
     </tr>`).join("") || (toutes.length
-    ? `<tr><td colspan="10" class="muted">Aucun pari joué sur cette période.</td></tr>`
-    : `<tr><td colspan="10" class="muted">Aucun pari marqué comme joué pour l'instant — cochez "Marquer comme joué" sur la page Paris à venir.</td></tr>`);
+    ? `<tr><td colspan="11" class="muted">Aucun pari joué sur cette période.</td></tr>`
+    : `<tr><td colspan="11" class="muted">Aucun pari marqué comme joué pour l'instant — cochez "Marquer comme joué" sur la page Paris à venir.</td></tr>`);
 
   try { renderBkExtras(lignes, toutes, avant, depart, filtre && !inverse); } catch (e) { console.error("Bankroll (bilan) :", e); }
 
