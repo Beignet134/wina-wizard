@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261205093548">
+<link rel="stylesheet" href="style.css?v=20261205094400">
 </head>
 <body>
 <div class="topbar">
@@ -1625,6 +1625,7 @@
       <div class="bt-portee">
         <div class="jour-modes" id="btPortee" role="group" aria-label="Paris du tableau">
           <button type="button" class="jour-mode is-active" data-portee="filtres" aria-pressed="true">Avec tes filtres</button>
+          <button type="button" class="jour-mode" data-portee="hors" aria-pressed="false" title="Tous les paris candidats du modèle, moins ceux que tes filtres retiennent : les paris à côté desquels tu passes">Hors de tes filtres</button>
           <button type="button" class="jour-mode" data-portee="aucun" aria-pressed="false" title="Tous les paris candidats du modèle : ni edge, ni espérance, ni cotes, ni mouvement, ni ligues, ni « un seul pari par match »">Sans aucun filtre</button>
         </div>
         <div class="bt-portee-res" id="btPorteeRes" aria-live="polite"></div>
@@ -1633,6 +1634,13 @@
         Tous les paris que le modèle a évalués, sans aucun filtre de la page (edge, espérance, cotes, mouvement, ligues,
         « un seul pari par match »…). Restent appliqués les réglages du modèle (lecture, saison, absences), la garantie
         et la stratégie de mise.
+      </p>
+      <p class="muted bt-portee-note" id="btPorteeNoteHors" hidden>
+        Les paris que le modèle a évalués mais que tes filtres écartent : « Sans aucun filtre » moins tes paris retenus.
+        Le total ci-dessus dit ce que ces paris auraient rapporté ou coûté ensemble ; trie par <strong>Gain/perte</strong>
+        pour voir les plus gros gains manqués, ou par <strong>Edge</strong> pour ceux que le modèle jugeait les meilleurs.
+        Ce sont des résultats connus après coup : un gros gain manqué ne dit pas à lui seul qu'un filtre est mauvais
+        (la page Recherche de filtres sert à le vérifier).
       </p>
       <div class="placed-actions" style="margin-bottom:.9rem">
         <button type="button" id="btExportCsv" class="btn btn-primary">Exporter en CSV (paris affichés)</button>
@@ -3707,7 +3715,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261205093622", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261205093622", APP = "app.js?v=20261205093548";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261205094458", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261205094458", APP = "app.js?v=20261205094400";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
