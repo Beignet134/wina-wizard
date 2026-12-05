@@ -5030,6 +5030,9 @@ a.cbk-tag:hover { background: color-mix(in srgb, var(--bk) 30%, transparent); }
   .jour-modes { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: .3rem; max-width: 100%; }
   .jour-modes::-webkit-scrollbar { display: none; }
   .jour-modes > * { flex: none; white-space: nowrap; min-height: 38px; }
+  /* Portée du tableau « Tous les paris » : trois choix (05/12/2026) qui tiennent sans défiler, sur deux lignes au besoin. */
+  #btPortee { width: 100%; overflow: visible; }
+  #btPortee > .jour-mode { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.2; text-align: center; padding-left: .35rem; padding-right: .35rem; }
   /* Choix de la matrice : six boutons, sur plusieurs lignes plutôt qu'un
      défilement où les derniers seraient cachés. */
   .matrices-onglets { flex-wrap: wrap; overflow-x: visible; }
