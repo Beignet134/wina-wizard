@@ -13076,6 +13076,13 @@ let btSortKey = "date", btSortDir = -1;
 // match ») ; le tableau, le résumé et l'export CSV suivent ce choix. Non mémorisé : on revient à « tes filtres ».
 let BT_PORTEE = "filtres";
 function btRowsPortee() {
+  if (BT_PORTEE === "hors") {
+    // « Hors de tes filtres » (05/12/2026, demande : « tous les paris sans ceux de mes filtres, histoire de voir les
+    // opportunités à côté desquelles je passe ») : sans aucun filtre, moins les paris que les filtres retiennent.
+    const cle = r => `${r.date}|${r.match}|${r.categorie}|${r.colonne}`;
+    const retenus = new Set(btFiltered().map(cle));
+    return btFiltered({referenceComplete: true, sansDedup: true}).filter(r => !retenus.has(cle(r)));
+  }
   return BT_PORTEE === "aucun" ? btFiltered({referenceComplete: true, sansDedup: true}) : btFiltered();
 }
 function btPorteeResume(rows) {
@@ -13098,6 +13105,7 @@ function btPorteeResume(rows) {
     BT_PORTEE = b.dataset.portee;
     grp.querySelectorAll("[data-portee]").forEach(x => { const on = x === b; x.classList.toggle("is-active", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
     if ($("btPorteeNote")) $("btPorteeNote").hidden = BT_PORTEE !== "aucun";
+    if ($("btPorteeNoteHors")) $("btPorteeNoteHors").hidden = BT_PORTEE !== "hors";
     renderBacktestRows();
   });
 })();
@@ -13194,7 +13202,7 @@ function renderBacktestRows() {
       <td data-label="Gain/perte" class="num ${gain>=0?'pos':'neg'}">${fmtEur(gain)}</td>
     </tr>`;
   }).join("") || '<tr><td colspan="10" class="muted">Aucun pari ne correspond à ce filtre.</td></tr>';
-  $("btRowInfo").textContent = `${rows.length.toLocaleString("fr-FR")} pari(s)` + (BT_PORTEE === "aucun" ? " sans aucun filtre" : "")
+  $("btRowInfo").textContent = `${rows.length.toLocaleString("fr-FR")} pari(s)` + (BT_PORTEE === "aucun" ? " sans aucun filtre" : BT_PORTEE === "hors" ? " hors de tes filtres" : "")
     + (rows.length > 400 ? " (les 400 premiers affichés ; l'export CSV contient tout)" : "");
 
   // Indique visuellement la colonne triée
@@ -13229,7 +13237,7 @@ function exporterBacktestCsv() {
   // peut être sur n'importe quelle colonne) — un ordre stable et prévisible
   // pour un fichier destiné à être retravaillé dans Excel.
   const rows = btRowsPortee().slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const sansFiltre = BT_PORTEE === "aucun";
+  const sansFiltre = BT_PORTEE === "aucun", horsFiltres = BT_PORTEE === "hors";
   const fb = $("btExportFeedback");
   if (!rows.length) {
     if (fb) fb.textContent = "Aucun pari à exporter avec les filtres actuels.";
@@ -13363,7 +13371,7 @@ function exporterBacktestCsv() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `wina_wizard_${sansFiltre ? "sans_filtre" : "filtre"}_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `wina_wizard_${sansFiltre ? "sans_filtre" : horsFiltres ? "hors_filtres" : "filtre"}_${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -13371,6 +13379,8 @@ function exporterBacktestCsv() {
   if (fb) {
     fb.textContent = sansFiltre
       ? `${rows.length.toLocaleString("fr-FR")} pari(s) exporté(s) — tous les paris du modèle, sans aucun filtre.`
+      : horsFiltres
+      ? `${rows.length.toLocaleString("fr-FR")} pari(s) exporté(s) — les paris du modèle que tes filtres écartent.`
       : `${rows.length} pari(s) exporté(s) — exactement ceux retenus par les filtres actuels de cette page.`;
     setTimeout(() => { fb.textContent = ""; }, 7000);
   }
