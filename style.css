@@ -1656,6 +1656,10 @@ footer { margin-top: 3rem; color: var(--ink-faint); font-size: .76rem; text-alig
 .conf-feu.n2 { background: #ff9f43; box-shadow: 0 0 0 3px rgba(255,159,67,.16); }
 .conf-feu.n1 { background: var(--down); box-shadow: 0 0 0 3px rgba(255,111,97,.16); }
 .rec-badges { white-space: nowrap; }
+/* Colonne « Confiance » des tableaux de paris (05/12/2026) */
+th.conf-th, td.conf-cell { text-align: center; white-space: nowrap; width: 1%; padding-left: .25rem !important; padding-right: .25rem !important; }
+td.conf-cell .rec-sig.conf-mini { margin: -4px 0; }
+th.conf-th { letter-spacing: 0; }
 .rec-sig.conf-mini { display: inline-flex; width: auto; padding: 5px 5px; margin-left: .3rem; vertical-align: middle; border-radius: 50%; }
 .conf-mini .conf-feu { transition: transform .15s; }
 .conf-mini:hover .conf-feu, .conf-mini[aria-expanded="true"] .conf-feu { transform: scale(1.25); }
@@ -5110,6 +5114,10 @@ a.cbk-tag:hover { background: color-mix(in srgb, var(--bk) 30%, transparent); }
   #btTable td[data-label="Proba modèle"] { order: 8; } #btTable td[data-label="Edge"] { order: 9; }
   #btTable td[data-label="Score réel"] { order: 10; } #btTable td[data-label="Date"] { order: 11; }
   #bkTable td[data-label="Mise"] { order: 8; } #bkTable td[data-label="Clôture"] { order: 9; }
+  /* Pastille de confiance : juste après le pari, sans libellé ; rien quand le pari n'a pas d'indice. */
+  #btTable td.conf-cell, #bkTable td.conf-cell { order: 4; flex: none; width: auto; padding-left: 0; padding-right: 0; }
+  #btTable td.conf-cell::before, #bkTable td.conf-cell::before { display: none; }
+  #btTable td.conf-cell:empty, #bkTable td.conf-cell:empty { display: none; }
   #bkTable td[data-label="CLV"] { order: 10; } #bkTable td[data-label="Bankroll"] { order: 11; } #bkTable td[data-label="Date"] { order: 12; }
   #betTable td[data-label="Date"], #betTable td[data-label="Ligue"], #betTable td[data-label="Catégorie"],
   #vTable td[data-label="Date"], #vTable td[data-label="Ligue"], #btTable td[data-label="Date"], #bkTable td[data-label="Date"] {
