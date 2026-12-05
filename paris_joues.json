@@ -838,6 +838,17 @@
   "mise": 5,
   "maj": 1796238822261
  },
+ "2026-12-05|Ružomberok - Trenčín|0 - 1": {
+  "cote": 12,
+  "cote_confirmee": false,
+  "site": "unibet",
+  "cote_capturee": 12,
+  "ts": "2026-12-05T08:40:31",
+  "kickoff": "2026-12-05T15:30:00",
+  "capture_iso": "2026-12-05T07:33:15.881700",
+  "mise": 10,
+  "maj": 1796456431357
+ },
  "2026-12-05|Slovacko - Jablonec|homeWin": {
   "cote": 2.7,
   "cote_confirmee": false,
