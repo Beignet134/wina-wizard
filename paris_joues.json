@@ -894,14 +894,14 @@
   "maj": 1796456390402
  },
  "2026-12-05|Ujpest - Paksi|0 - 2": {
-  "cote": 21,
+  "cote": 18,
   "cote_confirmee": false,
-  "site": "unibet",
-  "cote_capturee": 21,
+  "site": "winamax",
+  "cote_capturee": 18,
   "ts": "2026-12-05T17:14:43",
   "kickoff": "2026-12-05T17:00:00",
   "capture_iso": "2026-12-05T16:35:57.510068",
   "mise": 5,
-  "maj": 1796487287091
+  "maj": 1796487288358
  }
 }
