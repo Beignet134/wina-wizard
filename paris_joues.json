@@ -892,5 +892,16 @@
   "capture_iso": "2026-12-05T07:33:15.881700",
   "mise": 5,
   "maj": 1796456390402
+ },
+ "2026-12-05|Ujpest - Paksi|0 - 2": {
+  "cote": 21,
+  "cote_confirmee": false,
+  "site": "unibet",
+  "cote_capturee": 21,
+  "ts": "2026-12-05T17:14:43",
+  "kickoff": "2026-12-05T17:00:00",
+  "capture_iso": "2026-12-05T16:35:57.510068",
+  "mise": 5,
+  "maj": 1796487287091
  }
 }
