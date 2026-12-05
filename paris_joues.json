@@ -839,14 +839,14 @@
   "maj": 1796238822261
  },
  "2026-12-05|Slovacko - Jablonec|homeWin": {
-  "cote": 2.8,
+  "cote": 2.7,
   "cote_confirmee": false,
-  "site": "unibet",
-  "cote_capturee": 2.8,
+  "site": "winamax",
+  "cote_capturee": 2.7,
   "ts": "2026-12-05T08:39:45",
   "kickoff": "2026-12-05T15:00:00",
   "capture_iso": "2026-12-05T07:33:15.881700",
-  "mise": 10,
-  "maj": 1796456385056
+  "mise": 5,
+  "maj": 1796456390402
  }
 }
