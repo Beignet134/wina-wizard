@@ -838,6 +838,17 @@
   "mise": 5,
   "maj": 1796238822261
  },
+ "2026-12-05|Braga - FC Arouca|awayWin": {
+  "cote": 6.1,
+  "cote_confirmee": false,
+  "site": "betclic",
+  "cote_capturee": 6.1,
+  "ts": "2026-12-05T17:13:45",
+  "kickoff": "2026-12-05T21:30:00",
+  "capture_iso": "2026-12-05T16:35:57.510068",
+  "mise": 10,
+  "maj": 1796487225745
+ },
  "2026-12-05|Caernarfon Town - Haverfordwest County|0 - 0": {
   "cote": 13.5,
   "cote_confirmee": false,
