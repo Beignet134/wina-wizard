@@ -903,5 +903,16 @@
   "capture_iso": "2026-12-05T16:35:57.510068",
   "mise": 5,
   "maj": 1796487288358
+ },
+ "2026-12-06|Gzira United - Birkirkara|2 - 0": {
+  "cote": 30,
+  "cote_confirmee": false,
+  "site": "betclic",
+  "cote_capturee": 30,
+  "ts": "2026-12-06T10:15:57",
+  "kickoff": "2026-12-06T11:00:00",
+  "capture_iso": "2026-12-06T07:33:43.351269",
+  "mise": 5,
+  "maj": 1796548561768
  }
 }
