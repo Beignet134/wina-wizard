@@ -927,14 +927,14 @@
   "maj": 1796558015556
  },
  "2026-12-06|Spartak Varna - Botev Plovdiv|homeWin": {
-  "cote": 3.58,
+  "cote": 3.3,
   "cote_confirmee": false,
-  "site": "betclic",
-  "cote_capturee": 3.58,
+  "site": "winamax",
+  "cote_capturee": 3.3,
   "ts": "2026-12-06T12:53:56",
   "kickoff": "2026-12-06T16:45:00",
   "capture_iso": "2026-12-06T10:33:19.279010",
-  "mise": 10,
-  "maj": 1796558036684
+  "mise": 5,
+  "maj": 1796558041729
  }
 }
