@@ -958,5 +958,16 @@
   "capture_iso": "2026-12-11T19:30:58.134538",
   "mise": 5,
   "maj": 1797017887155
+ },
+ "2026-12-12|Gamba Osaka - Tokyo Verdy|draw": {
+  "cote": 3.5,
+  "cote_confirmee": false,
+  "site": "betclic",
+  "cote_capturee": 3.5,
+  "ts": "2026-12-11T20:38:35",
+  "kickoff": "2026-12-12T08:00:00",
+  "capture_iso": "2026-12-11T19:30:58.134538",
+  "mise": 10,
+  "maj": 1797017915710
  }
 }
