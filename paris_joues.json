@@ -938,15 +938,15 @@
   "maj": 1796558041729
  },
  "2026-12-12|Auckland FC - Sydney FC|1 - 0": {
-  "cote": 7.8,
+  "cote": 7.75,
   "cote_confirmee": false,
-  "site": "unibet",
-  "cote_capturee": 7.8,
+  "site": "winamax",
+  "cote_capturee": 7.75,
   "ts": "2026-12-11T20:38:02",
   "kickoff": "2026-12-12T05:00:00",
   "capture_iso": "2026-12-11T19:30:58.134538",
   "mise": 5,
-  "maj": 1797017889286
+  "maj": 1797017891418
  },
  "2026-12-12|Auckland FC - Sydney FC|draw": {
   "cote": 3.3,
