@@ -960,15 +960,15 @@
   "maj": 1797017887155
  },
  "2026-12-12|Cesena - Palerme|homeWin": {
-  "cote": 3.5,
+  "cote": 3.25,
   "cote_confirmee": false,
-  "site": "betclic",
-  "cote_capturee": 3.5,
+  "site": "winamax",
+  "cote_capturee": 3.25,
   "ts": "2026-12-12T10:47:02",
   "kickoff": "2026-12-12T17:15:00",
   "capture_iso": "2026-12-12T10:35:26.086678",
   "mise": 10,
-  "maj": 1797068822669
+  "maj": 1797068824925
  },
  "2026-12-12|Dundee United - St. Mirren|0 - 0": {
   "cote": 18,
