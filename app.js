@@ -14077,10 +14077,6 @@ function renderRobustesse(force) {
 // cette somme à cotes justes (variance m²(c − 1) par pari), donc indépendante de ce qui s'est passé.
 // ---------------------------------------------------------------------------------------------------------
 let RF_RES = null, RF_JETON = 0, RF_AVANT = null, RF_DATE = "";
-// Vue des pistes une à une (12/12/2026) : « meilleures » (celles que la recherche retient) ou « paris » (celles qui
-// ajoutent des paris, demande du 11/12 : plus de paris quitte à baisser le ROI, si le gain monte).
-let RF_VUE = (() => { try { return localStorage.getItem("ww_rf_vue") === "paris" ? "paris" : "meilleures"; } catch (e) { return "meilleures"; } })();
-const RF_MOIS_COURT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 try { RF_DATE = localStorage.getItem("ww_rf_date") || ""; } catch (e) { /* rien */ }
 const RF_OBJ_NOM = {prudent: "gain prudent", gain: "gain en euros", roi: "ROI"};
 function rfSignature() {
@@ -14228,16 +14224,15 @@ function rfEvaluer(S, coupe) {
   BT_SURCHARGE = S;
   let rows;
   try { rows = btFiltered(); } finally { BT_SURCHARGE = null; }
-  const P = [0, 1].map(() => ({n: 0, w: 0, net: 0, mise: 0, v0: 0})), tm = new Map(), mo = {};
+  const P = [0, 1].map(() => ({n: 0, w: 0, net: 0, mise: 0, v0: 0})), tm = new Map();
   rows.forEach(r => {
     const m = btStakeFor(r), v = r.profit * m, p = P[r.date < coupe ? 0 : 1];
-    const km = (r.date || "").slice(0, 7); mo[km] = (mo[km] || 0) + v;
     p.n++; p.net += v; p.mise += m; if (r.gagne) p.w++;
     p.v0 += m * m * Math.max(0, (r.cote || 1) - 1);
     if (r.date >= coupe) tm.set(betKey(r) + "|" + r.categorie, {v, v0: m * m * Math.max(0, (r.cote || 1) - 1)});
   });
   P.forEach(p => { p.roi = p.mise ? p.net / p.mise : null; p.sd = Math.sqrt(p.v0); });
-  return {A: P[0], T: P[1], tm, mo};
+  return {A: P[0], T: P[1], tm};
 }
 function rfObjectif(p, obj) {
   if (!p.n) return -Infinity;
@@ -14325,12 +14320,9 @@ function rfLancer() {
     if (k < file.length) { setTimeout(pas, 0); return; }
     const o0 = rfObjectif(courant.A, obj);
     file.forEach(x => { x.ok = x.res.A.n >= nMin; x.gain = rfObjectif(x.res.A, obj) - o0; });
-    if (!res.etapes.length) {          // première passe : chaque changement seul, par rapport à tes réglages
-      const nb = res.base.A.n + res.base.T.n;
-      res.toutes = file.map(x => ({quoi: x.quoi, de: x.de, vers: x.vers, gain: x.gain, ok: x.ok, A: x.res.A, T: x.res.T, mo: x.res.mo,
-                                   dn: x.res.A.n + x.res.T.n - nb, e: rfEcart(x.res.tm, res.base.tm)}));
-      res.pistes = res.toutes.filter(x => x.ok && x.gain > 0).sort((a, b) => b.gain - a.gain);
-    }
+    if (!res.etapes.length)            // première passe : chaque changement seul, par rapport à tes réglages
+      res.pistes = file.filter(x => x.ok && x.gain > 0).map(x => ({quoi: x.quoi, de: x.de, vers: x.vers, gain: x.gain, A: x.res.A, T: x.res.T, e: rfEcart(x.res.tm, res.base.tm)}))
+        .sort((a, b) => b.gain - a.gain);
     const seuil = Math.max(1e-6, 0.01 * Math.abs(o0));
     const best = file.filter(x => x.ok && x.gain > seuil).sort((a, b) => b.gain - a.gain)[0];
     if (best) {
@@ -14344,7 +14336,6 @@ function rfLancer() {
     bouton.dataset.enCours = ""; bouton.textContent = "Relancer la recherche";
     res.duree = performance.now() - res.t0;
     res.etapes.forEach(e => { delete e.tm; });
-    res.mois = [...new Set([res.base].concat(res.toutes || []).flatMap(x => Object.keys(x.mo || {})))].filter(Boolean).sort();
     RF_RES = res;
     etat.textContent = `${res.nEval} variantes rejouées en ${(res.duree / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 1})} s · variables : ${res.vars.join(", ")}.`;
     rfAfficher();
@@ -14357,14 +14348,11 @@ function rfAfficher() {
   if (!R) return;
   const B = R.base, F = R.etapes.length ? R.etapes[R.etapes.length - 1] : null;
   const pc = x => x == null ? "—" : fmtPct(x);
-  const ecTxt = e => `<span><b class="rf-ap ${e.d > 0.5 ? "pos" : e.d < -0.5 ? "neg" : ""}">${blEurEntier(e.d)}</b><span class="rf-marge">marge du hasard ± ${Math.round(1.96 * e.se).toLocaleString("fr-FR")} €</span></span>`;
+  const ecTxt = e => `<span>${blE(e.d)}<span class="rf-marge">marge du hasard ± ${Math.round(1.96 * e.se).toLocaleString("fr-FR")} €</span></span>`;
   const tiennent = R.pistes.filter(p => p.e.n && p.e.d > 0).length, jugees = R.pistes.filter(p => p.e.n).length;
-  // Euros d'abord (12/12/2026) : le ROI ne passe devant que si l'objectif choisi est le ROI.
-  const euros = R.obj !== "roi", eu = blEurEntier;
-  const princ = p => euros ? eu(p.net) : pc(p.roi), second = p => euros ? `ROI ${pc(p.roi)}` : eu(p.net);
   const kp = [
-    {k: "Tes réglages en test", v: princ(B.T), s: `${B.T.n} paris · ${second(B.T)}`, cls: B.T.net >= 0 ? "pos" : "neg"},
-    F ? {k: "Réglages trouvés en test", v: princ(F.T), s: `${F.T.n} paris · ${second(F.T)}`, cls: F.T.net >= 0 ? "pos" : "neg"}
+    {k: "Tes réglages en test", v: pc(B.T.roi), s: `${B.T.n} paris · ${blE(B.T.net)}`, cls: B.T.roi >= 0 ? "pos" : "neg"},
+    F ? {k: "Réglages trouvés en test", v: pc(F.T.roi), s: `${F.T.n} paris · ${blE(F.T.net)}`, cls: F.T.roi >= 0 ? "pos" : "neg"}
       : {k: "Réglages trouvés", v: "aucun", s: "rien ne fait mieux en apprentissage"},
     F ? {k: "Écart en test", v: blE(F.eBase.d), s: `marge du hasard ± ${Math.round(1.96 * F.eBase.se).toLocaleString("fr-FR")} €`, cls: F.eBase.d > 0 ? "pos" : F.eBase.d < 0 ? "neg" : ""} : null,
     {k: "Pistes qui tiennent en test", v: jugees ? `${tiennent} / ${jugees}` : "—", s: "parmi celles qui améliorent l'apprentissage"},
@@ -14401,97 +14389,57 @@ function rfAfficher() {
   // ---------- étapes
   $("rfResultats").hidden = false;
   const G = [{lab: "Tes réglages", quoi: "Tes réglages", A: B.A, T: B.T, e: null}].concat(R.etapes.map((e, i) => ({lab: "Étape " + (i + 1), quoi: e.quoi, de: e.de, vers: e.vers, A: e.A, T: e.T, e: e.ePrec, eb: e.eBase})));
-  $("rfPasSous").textContent = euros
-    ? "Ce que chaque étape apporte par rapport à tes réglages, en euros. Si la barre de test ne suit pas celle de l'apprentissage, l'étape colle au passé."
-    : "Chaque étape ajoute le changement qui améliore le plus l'apprentissage. Si la barre de test ne suit pas, l'étape colle au passé.";
-  rfDessiner(G, euros);
-  const cellAbs = p => `<span title="${p.n} paris · ${eu(p.net)} · ROI ${pc(p.roi)}"><strong class="${p.net >= 0 ? "pos" : "neg"}">${princ(p)}</strong> · ${p.n} p</span>`;
+  rfDessiner(G);
   const lignes = G.map((g, i) => `<tr>
       <td>${i ? "Étape " + i : "Départ"}</td>
       <td data-label="Changement" class="rf-chg">${i ? `${g.quoi}<small>${g.de} → <strong>${g.vers}</strong></small>` : "tes réglages actuels"}</td>
-      <td data-label="Apprentissage">${cellAbs(g.A)}</td>
-      <td data-label="Test">${cellAbs(g.T)}</td>
-      <td data-label="Apport en test">${g.eb ? (g.eb.n ? ecTxt(g.eb) : "mêmes paris") : "—"}${g.e && g.e.n && i > 1 ? `<span class="rf-marge">dont cette étape : ${blEurEntier(g.e.d)}</span>` : ""}</td></tr>`).join("");
-  $("rfEtapes").innerHTML = `<table class="cal-table rf-table"><thead><tr><th>Étape</th><th>Changement</th><th>Apprentissage</th><th>Test</th><th title="Ce que les réglages de l'étape rapportent de plus ou de moins que les tiens, sur la période de test">Apport en test</th></tr></thead><tbody>${lignes}</tbody></table>`;
+      <td data-label="Apprentissage"><span><strong class="${g.A.roi >= 0 ? "pos" : "neg"}">${pc(g.A.roi)}</strong> · ${g.A.n} p</span></td>
+      <td data-label="Test"><span><strong class="${g.T.roi >= 0 ? "pos" : "neg"}">${pc(g.T.roi)}</strong> · ${g.T.n} p</span></td>
+      <td data-label="Apport en test">${g.e ? (g.e.n ? ecTxt(g.e) : "mêmes paris") : "—"}</td></tr>`).join("");
+  $("rfEtapes").innerHTML = `<table class="cal-table rf-table"><thead><tr><th>Étape</th><th>Changement</th><th>Apprentissage</th><th>Test</th><th>Apport en test</th></tr></thead><tbody>${lignes}</tbody></table>`;
   $("rfActions").hidden = !R.etapes.length;
 
-  // ---------- pistes une à une (12/12/2026 : apport en euros, paris en plus, mois par mois, vue « qui ajoutent des paris »)
-  const vue = RF_VUE, T0 = R.toutes || [];
-  document.querySelectorAll("#rfVue [data-rf-vue]").forEach(b => { const on = b.dataset.rfVue === vue; b.classList.toggle("is-active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
-  const ajout = T0.filter(x => x.dn > 0).sort((a, b) => (b.A.net + b.T.net) - (a.A.net + a.T.net));
-  if ($("rfVueNAj")) $("rfVueNAj").textContent = R.toutes ? ajout.length : "";
-  const P = vue === "paris" ? ajout : R.pistes;
-  const nTient = L => L.filter(p => p.e.n && p.e.d > 0).length;
-  const refTxt = `<span class="rf-ref-txt">Tes réglages : ${eu(B.A.net)} en apprentissage (${B.A.n} paris), ${eu(B.T.net)} en test (${B.T.n} paris).</span>`;
-  if (vue === "paris") {
-    const plus = ajout.filter(x => x.A.net + x.T.net > B.A.net + B.T.net).length, t = nTient(ajout);
-    $("rfPistesSous").innerHTML = !R.toutes ? "Relance la recherche pour voir cette vue."
-      : ajout.length ? `Chaque changement qui ajoute des paris, essayé seul, classé par ce qu'il rapporte sur toute la période. ${plus} sur ${ajout.length} rapporte${plus > 1 ? "nt" : ""} plus que tes réglages ; ${t} tien${t > 1 ? "nent" : "t"} en test. ${refTxt}`
-      : `Aucun changement d'un seul réglage n'ajoute de paris. ${refTxt}`;
-  } else {
-    $("rfPistesSous").innerHTML = P.length
-      ? `Chaque changement essayé seul, à partir de tes réglages, classé par ce qu'il apporte en apprentissage (${objNom}). ${P.length} amélior${P.length > 1 ? "ent" : "e"} l'apprentissage ; ${tiennent} ${tiennent > 1 ? "tiennent" : "tient"} aussi en test. ${refTxt}`
-      : `Aucun changement d'un seul réglage n'améliore l'apprentissage. ${refTxt}`;
-  }
+  // ---------- pistes une à une
+  const P = R.pistes;
+  $("rfPistesSous").innerHTML = P.length
+    ? `Chaque changement essayé seul, à partir de tes réglages, classé par ce qu'il apporte en apprentissage (${objNom}). ${P.length} amélior${P.length > 1 ? "ent" : "e"} l'apprentissage ; ${tiennent} ${tiennent > 1 ? "tiennent" : "tient"} aussi en test.`
+    : "Aucun changement d'un seul réglage n'améliore l'apprentissage.";
   const badge = e => !e.n ? `<span class="cal-badge ok">mêmes paris en test</span>`
     : e.d > 1.96 * e.se ? `<span class="cal-badge pos">tient, au-delà du hasard</span>`
     : e.d > 0 ? `<span class="cal-badge ok">tient en test</span>` : `<span class="cal-badge neg">ne tient pas</span>`;
-  const enEuros = euros || vue === "paris";
-  const cellA = p => enEuros
-    ? `<span title="${p.A.n} paris · ${eu(p.A.net)} · ROI ${pc(p.A.roi)}"><b class="rf-ap ${p.A.net - B.A.net > 0.5 ? "pos" : p.A.net - B.A.net < -0.5 ? "neg" : ""}">${eu(p.A.net - B.A.net)}</b></span>`
-    : `<span><strong class="${p.A.roi >= 0 ? "pos" : "neg"}">${pc(p.A.roi)}</strong> · ${p.A.n} p</span>`;
-  const cellN = p => `<span class="rf-dn" title="${p.A.n + p.T.n} paris sur toute la période, contre ${B.A.n + B.T.n} avec tes réglages">${p.dn > 0 ? "+" + p.dn : p.dn < 0 ? "−" + (-p.dn) : "="}</span>`;
   const ligneP = p => `<tr>
       <td class="rf-chg">${p.quoi}<small>${p.de} → <strong>${p.vers}</strong></small></td>
-      <td data-label="Paris">${p.dn != null ? cellN(p) : "—"}</td>
-      <td data-label="Apprentissage">${cellA(p)}</td>
-      <td data-label="Test">${p.e.n ? ecTxt(p.e) : "mêmes paris"}</td>
-      <td data-label="Mois par mois">${p.mo ? rfMoisCell(p, R) : "—"}</td>
+      <td data-label="Apprentissage"><span><strong class="${p.A.roi >= 0 ? "pos" : "neg"}">${pc(p.A.roi)}</strong> · ${p.A.n} p</span></td>
+      <td data-label="Test"><span><strong class="${p.T.roi >= 0 ? "pos" : "neg"}">${pc(p.T.roi)}</strong> · ${p.T.n} p</span></td>
+      <td data-label="Apport en test">${p.e.n ? ecTxt(p.e) : "—"}</td>
       <td data-label="Verdict">${badge(p.e)}</td></tr>`;
-  const tete = `<thead><tr><th>Changement</th><th title="Paris en plus ou en moins sur toute la période">Paris</th><th>${enEuros ? "Apport apprentissage" : "Apprentissage"}</th><th>Apport en test</th><th>Mois par mois</th><th>Verdict</th></tr></thead>`;
+  const tete = `<thead><tr><th>Changement</th><th>Apprentissage</th><th>Test</th><th>Apport en test</th><th>Verdict</th></tr></thead>`;
+  const base = `<tr class="rf-ref"><td class="rf-chg">Tes réglages<small>point de départ</small></td><td data-label="Apprentissage"><span><strong>${pc(B.A.roi)}</strong> · ${B.A.n} p</span></td><td data-label="Test"><span><strong>${pc(B.T.roi)}</strong> · ${B.T.n} p</span></td><td data-label="Apport en test">—</td><td data-label="Verdict"></td></tr>`;
   const N = 12;
-  $("rfPistes").innerHTML = !P.length ? "" : `<table class="cal-table rf-table rf-pistes">${tete}<tbody>${P.slice(0, N).map(ligneP).join("")}</tbody></table>`
-    + (P.length > N ? `<details class="rf-plus"><summary>Voir les ${P.length - N} autres pistes</summary><table class="cal-table rf-table rf-pistes">${tete}<tbody>${P.slice(N).map(ligneP).join("")}</tbody></table></details>` : "")
-    + (P.length && R.mois ? `<p class="rf-mois-leg"><span class="rf-mois"><i class="p"></i></span> rapporte plus que tes réglages ce mois-là <span class="rf-mois"><i class="n"></i></span> moins <span class="rf-mois"><i class="z"></i></span> mêmes paris <span class="rf-mois"><i class="z t"></i></span> mois de la période de test</p>` : "");
+  $("rfPistes").innerHTML = !P.length ? "" : `<table class="cal-table rf-table">${tete}<tbody>${base}${P.slice(0, N).map(ligneP).join("")}</tbody></table>`
+    + (P.length > N ? `<details class="rf-plus"><summary>Voir les ${P.length - N} autres pistes</summary><table class="cal-table rf-table">${tete}<tbody>${P.slice(N).map(ligneP).join("")}</tbody></table></details>` : "");
   rfBanniere();
 }
-// Une case par mois : ce que le changement rapporte de plus ou de moins que tes réglages ce mois-là (12/12/2026).
-function rfMoisCell(p, R) {
-  let pos = 0, tot = 0;
-  const mt = (R.coupe || "").slice(0, 7);
-  const cases = (R.mois || []).map(m => {
-    const d = (p.mo[m] || 0) - ((R.base.mo || {})[m] || 0);
-    const c = Math.abs(d) < 0.5 ? "z" : d > 0 ? "p" : "n";
-    if (c !== "z") { tot++; if (c === "p") pos++; }
-    const nom = RF_MOIS_COURT[+m.slice(5, 7) - 1] || m;
-    return `<i class="${c}${m >= mt ? " t" : ""}" title="${nom} : ${c === "z" ? "mêmes paris" : blEurEntier(d)}"></i>`;
-  }).join("");
-  return `<span class="rf-mois" role="img" aria-label="Plus que tes réglages ${pos} mois sur ${tot}">${cases}</span><span class="rf-mois-n">${tot ? `${pos}/${tot} mois` : "—"}</span>`;
-}
-function rfDessiner(G, euros) {
+function rfDessiner(G) {
   const svgEl = $("rfSvg"), zone = $("rfZone");
   if (!svgEl) return;
-  if (euros === undefined) euros = !RF_RES || RF_RES.obj !== "roi";
-  const W = Math.max(300, zone.clientWidth || chartW()), petit = W < 560, H = petit ? 200 : 230, L = petit ? 52 : 60, R = 10, T = 18, Bm = 26;
-  // En euros (12/12/2026) : ce que chaque étape apporte par rapport à tes réglages, en apprentissage et en test.
-  const val = (g, k) => euros ? g[k].net - G[0][k].net : (g[k].roi || 0);
-  const lib = v => euros ? (Math.abs(v) < 0.5 ? "0 €" : blEurEntier(v)) : `${Math.round(v * 100)} %`;
-  const vals = G.flatMap(g => [val(g, "A"), val(g, "T")]);
+  const W = Math.max(300, zone.clientWidth || chartW()), petit = W < 560, H = petit ? 200 : 230, L = petit ? 48 : 56, R = 10, T = 18, Bm = 26;
+  const vals = G.flatMap(g => [g.A.roi || 0, g.T.roi || 0]);
   let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
-  const pad = (hi - lo) * 0.12 || (euros ? 20 : 0.1); hi += pad; if (lo < 0) lo -= pad;
+  const pad = (hi - lo) * 0.12 || 0.1; hi += pad; if (lo < 0) lo -= pad;
   const Y = v => T + (H - T - Bm) * (hi - v) / (hi - lo);
-  const pasY = (euros ? [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000] : [0.1, 0.2, 0.25, 0.5, 1, 2]).find(p => (hi - lo) / p <= 5) || (euros ? 10000 : 5);
+  const pasY = [0.1, 0.2, 0.25, 0.5, 1, 2].find(p => (hi - lo) / p <= 5) || 5;
   let svg = "";
   for (let v = Math.ceil(lo / pasY) * pasY; v <= hi + 1e-9; v += pasY)
-    svg += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${Math.abs(v) < 1e-9 ? "var(--line)" : "var(--chart-grid)"}"/><text x="${L - 6}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end" class="bl-ax">${lib(v)}</text>`;
+    svg += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${Math.abs(v) < 1e-9 ? "var(--line)" : "var(--chart-grid)"}"/><text x="${L - 6}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end" class="bl-ax">${Math.round(v * 100)} %</text>`;
   const gw = (W - L - R) / G.length, bw = Math.min(30, gw * 0.28), gap = 3;
   G.forEach((g, i) => {
     const cx = L + gw * (i + 0.5);
     svg += `<g class="rf-grp" data-i="${i}"><rect class="rf-hit" x="${(L + gw * i).toFixed(1)}" y="${T - 8}" width="${gw.toFixed(1)}" height="${H - T - Bm + 8}" rx="6"/>`;
-    [["a", "A", cx - bw - gap / 2], ["t", "T", cx + gap / 2]].forEach(([c, k, x]) => {
-      const v = val(g, k), y1 = Y(Math.max(0, v)), y2 = Y(Math.min(0, v));
+    [["a", g.A, cx - bw - gap / 2], ["t", g.T, cx + gap / 2]].forEach(([c, p, x]) => {
+      const v = p.roi || 0, y1 = Y(Math.max(0, v)), y2 = Y(Math.min(0, v));
       svg += `<rect class="rf-${c}" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, y2 - y1).toFixed(1)}" rx="3"/>`;
-      if (!petit && (i || !euros)) svg += `<text class="rf-v" x="${(x + bw / 2).toFixed(1)}" y="${((v >= 0 ? y1 : y2 + 11) - (v >= 0 ? 4 : 0)).toFixed(1)}" text-anchor="middle">${lib(v)}</text>`;
+      if (!petit) svg += `<text class="rf-v" x="${(x + bw / 2).toFixed(1)}" y="${((v >= 0 ? y1 : y2 + 11) - (v >= 0 ? 4 : 0)).toFixed(1)}" text-anchor="middle">${Math.round(v * 100)} %</text>`;
     });
     svg += `<text class="rf-x${i ? "" : " base"}" x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${i ? (petit ? String(i) : g.lab) : (petit ? "Départ" : "Tes réglages")}</text></g>`;
   });
@@ -14504,14 +14452,12 @@ function rfDessiner(G, euros) {
     const rect = svgEl.getBoundingClientRect(), x = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left) * W / rect.width;
     const i = Math.max(0, Math.min(G.length - 1, Math.floor((x - L) / gw))), g = G[i];
     svgEl.querySelectorAll(".rf-grp").forEach(e => e.classList.toggle("on", +e.dataset.i === i));
-    const ligne = (nom, k) => euros
-      ? `<div class="tt-row"><span>${nom}</span><strong class="${g[k].net >= 0 ? "pos" : "neg"}">${blEurEntier(g[k].net)}</strong></div>
-         <div class="tt-row"><span></span><span>${g[k].n} paris · ROI ${pc(g[k].roi)}${i ? ` · ${blEurEntier(val(g, k))} par rapport à tes réglages` : ""}</span></div>`
-      : `<div class="tt-row"><span>${nom}</span><strong class="${g[k].roi >= 0 ? "pos" : "neg"}">${pc(g[k].roi)}</strong></div>
-         <div class="tt-row"><span></span><span>${g[k].n} paris · ${blE(g[k].net)}</span></div>`;
     tip.innerHTML = `<div class="tt-date">${i ? "Étape " + i : "Point de départ"}</div>
       <div class="tt-match">${i ? `${g.quoi} : ${g.de} → ${g.vers}` : "Tes réglages actuels"}</div>
-      ${ligne("Apprentissage", "A")}${ligne("Test", "T")}
+      <div class="tt-row"><span>Apprentissage</span><strong class="${g.A.roi >= 0 ? "pos" : "neg"}">${pc(g.A.roi)}</strong></div>
+      <div class="tt-row"><span></span><span>${g.A.n} paris · ${blE(g.A.net)}</span></div>
+      <div class="tt-row"><span>Test</span><strong class="${g.T.roi >= 0 ? "pos" : "neg"}">${pc(g.T.roi)}</strong></div>
+      <div class="tt-row"><span></span><span>${g.T.n} paris · ${blE(g.T.net)}</span></div>
       ${g.eb ? `<div class="tt-cum"><div class="tt-row"><span>En test, par rapport à tes réglages</span><strong class="${g.eb.d >= 0 ? "pos" : "neg"}">${blE(g.eb.d)}</strong></div></div>` : ""}`;
     tip.hidden = false;
     blPlacerTip(tip, rect, (L + gw * (i + 0.5)) * rect.width / W, rect.height * 0.4, 10);
@@ -14583,14 +14529,6 @@ function rfAppliquer(S) {
   };
   $("rfRevenir").addEventListener("click", revenir);
   p.addEventListener("click", e => { if (e.target.closest("[data-rf-revenir]")) revenir(); });
-  p.addEventListener("click", e => {
-    const v = e.target.closest("[data-rf-vue]");
-    if (!v || v.dataset.rfVue === RF_VUE) return;
-    RF_VUE = v.dataset.rfVue;
-    try { localStorage.setItem("ww_rf_vue", RF_VUE); } catch (err) { /* rien */ }
-    if (RF_RES) rfAfficher();
-    else document.querySelectorAll("#rfVue [data-rf-vue]").forEach(b => { const on = b === v; b.classList.toggle("is-active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
-  });
 })();
 // Page « Indice de confiance » (02/12/2026)
 const CONF_DEPUIS = "2026-12-02";
