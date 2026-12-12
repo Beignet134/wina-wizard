@@ -1732,30 +1732,6 @@ th.conf-th { letter-spacing: 0; }
 .rf-chg { color: var(--ink); max-width: 360px; }
 .rf-chg small { display: block; color: var(--ink-faint); font-size: .72rem; }
 .rf-marge { display: block; color: var(--ink-faint); font-size: .7rem; font-weight: 400; }
-/* Recherche de filtres, 12/12/2026 : vue des pistes, paris en plus, mois par mois, aide repliée */
-.rf-vue { margin: .3rem 0 .55rem; }
-.rf-vue-n { font-variant-numeric: tabular-nums; opacity: .7; margin-left: .15rem; }
-.rf-ref-txt { display: block; margin-top: .2rem; color: var(--ink-faint); }
-.rf-dn { font-variant-numeric: tabular-nums; color: var(--ink-dim); }
-.rf-ap { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.rf-ap.pos { color: var(--up); }
-.rf-ap.neg { color: var(--down); }
-.rf-mois { display: inline-flex; gap: 3px; vertical-align: middle; }
-.rf-mois i { width: 12px; height: 12px; border-radius: 3px; background: rgba(139,154,181,.18); display: inline-block; }
-.rf-mois i.p { background: rgba(55,217,155,.78); }
-.rf-mois i.n { background: rgba(255,111,97,.72); }
-.rf-mois i.t { box-shadow: 0 2px 0 -0.5px var(--ink-dim); }
-.rf-mois-n { font-size: .72rem; color: var(--ink-faint); margin-left: .4rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rf-pistes td[data-label="Mois par mois"] { white-space: nowrap; }
-.rf-mois-leg { font-size: .74rem; color: var(--ink-dim); margin: .5rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .45rem; }
-.rf-mois-leg .rf-mois { margin-left: .5rem; }
-.rf-mois-leg .rf-mois:first-child { margin-left: 0; }
-.rf-aide { margin-top: 1.2rem; }
-.rf-aide > summary { cursor: pointer; font-size: .8rem; color: var(--violet); list-style: none; }
-.rf-aide > summary::-webkit-details-marker { display: none; }
-.rf-aide > summary::before { content: "▸ "; }
-.rf-aide[open] > summary::before { content: "▾ "; }
-.rf-aide .cal-note { margin-top: .5rem; }
 @media (max-width: 720px) {
   .rf-ctrl .field { min-width: 0; flex: 1 1 45%; }
   .rf-ctrl .rf-go { flex: 1 1 100%; }
@@ -1784,9 +1760,6 @@ th.conf-th { letter-spacing: 0; }
 .fl-leg { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; font-size: .76rem; color: var(--ink-dim); margin: .6rem 0 0; }
 .fl-leg i { display: inline-block; width: 2px; height: 11px; margin-right: .35rem; vertical-align: -1px; }
 @media (max-width: 720px) { .fl-barre { width: 90px; } }
-/* Téléphone : nom du championnat puis pays sur deux lignes (le pays débordait de 5 px ; trouvé par la batterie
-   de tests le 12/12/2026). */
-@media (max-width: 720px) { .fl-tab td:first-child { display: block; } }
 /* Tes paris par championnat et test mois par mois (30/11/2026) */
 .flp-resume { font-size: .82rem; color: var(--ink-dim); margin: 0 0 .6rem; }
 .flp-resume strong { color: var(--ink); font-weight: 600; }
