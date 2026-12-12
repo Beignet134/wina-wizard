@@ -959,6 +959,17 @@
   "mise": 5,
   "maj": 1797017887155
  },
+ "2026-12-12|Dundee United - St. Mirren|0 - 0": {
+  "cote": 18,
+  "cote_confirmee": false,
+  "site": "unibet",
+  "cote_capturee": 18,
+  "ts": "2026-12-12T10:46:26",
+  "kickoff": "2026-12-12T16:00:00",
+  "capture_iso": "2026-12-12T10:35:26.086678",
+  "mise": 10,
+  "maj": 1797068786735
+ },
  "2026-12-12|Gamba Osaka - Tokyo Verdy|draw": {
   "cote": 3.45,
   "cote_confirmee": false,
@@ -978,7 +989,7 @@
   "ts": "2026-12-12T10:45:51",
   "kickoff": "2026-12-12T13:00:00",
   "capture_iso": "2026-12-12T10:35:26.086678",
-  "mise": 10,
-  "maj": 1797068754828
+  "mise": 5,
+  "maj": 1797068786455
  }
 }
