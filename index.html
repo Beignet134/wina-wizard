@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261212073439">
+<link rel="stylesheet" href="style.css?v=20261212103800">
 </head>
 <body>
 <div class="topbar">
@@ -1851,9 +1851,8 @@
       <svg class="panel-fold-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="panel-fold-body">
       <p class="muted rb-intro">
-        Cherche des réglages qui auraient mieux marché que les tiens, sans tomber dans le piège du passé. La recherche
-        choisit ses changements en regardant <strong>seulement la période d'apprentissage</strong>. La <strong>période de
-        test</strong>, qu'elle n'a jamais vue, sert de juge : une piste ne vaut quelque chose que si elle tient aussi là.
+        Cherche des réglages qui auraient rapporté plus que les tiens. Elle choisit sur la <strong>période d'apprentissage</strong> ;
+        la <strong>période de test</strong>, qu'elle n'a jamais vue, sert de juge.
       </p>
       <div class="rf-ctrl">
         <div class="field">
@@ -1907,9 +1906,9 @@
       <div id="rfVerdict" class="verdict-box neutre" style="display:none;margin:.2rem 0 1rem"></div>
       <div id="rfResultats" hidden>
         <h3 class="rf-h">Pas à pas</h3>
-        <p class="muted rf-sous">Chaque étape ajoute le changement qui améliore le plus l'apprentissage. Si la barre de test ne suit pas, l'étape colle au passé.</p>
+        <p class="muted rf-sous" id="rfPasSous">Chaque étape ajoute le changement qui améliore le plus l'apprentissage. Si la barre de test ne suit pas, l'étape colle au passé.</p>
         <div class="rf-leg"><span><i class="rf-sw a"></i>Apprentissage (sert à choisir)</span><span><i class="rf-sw t"></i>Test (jamais vu)</span></div>
-        <div class="rf-zone" id="rfZone"><svg class="rf-svg" id="rfSvg" role="img" aria-label="ROI par étape, apprentissage et test"></svg></div>
+        <div class="rf-zone" id="rfZone"><svg class="rf-svg" id="rfSvg" role="img" aria-label="Apport de chaque étape, apprentissage et test"></svg></div>
         <div id="rfEtapes"></div>
         <div class="rf-actions" id="rfActions">
           <button type="button" class="btn" id="rfEssayer">Essayer ces réglages sur le site</button>
@@ -1917,10 +1916,21 @@
           <span class="muted" id="rfEssaiNote">Essai temporaire : recharger la page remet tes réglages.</span>
         </div>
         <h3 class="rf-h">Les pistes une à une</h3>
+        <div class="jour-modes rf-vue" id="rfVue" role="group" aria-label="Pistes affichées">
+          <button type="button" class="jour-mode is-active" data-rf-vue="meilleures" aria-pressed="true">Meilleures pistes</button>
+          <button type="button" class="jour-mode" data-rf-vue="paris" aria-pressed="false">Qui ajoutent des paris <span class="rf-vue-n" id="rfVueNAj"></span></button>
+        </div>
         <p class="muted rf-sous" id="rfPistesSous"></p>
         <div id="rfPistes"></div>
       </div>
+      <details class="rf-aide"><summary>Comment lire cette page</summary>
       <p class="cal-note" id="rfNote">
+        <strong>Apport</strong> : ce qu'un changement rapporte de plus (ou de moins) que tes réglages, en euros, sur les mêmes
+        dates. <strong>Mois par mois</strong> : une case par mois, verte si le changement rapporte plus que tes réglages ce
+        mois-là, rouge s'il rapporte moins, grise s'il ne change aucun pari ; les cases soulignées sont dans la période de
+        test. Une piste sérieuse est verte la plupart des mois, pas seulement grâce à un bon mois.
+        <strong>Qui ajoutent des paris</strong> : tous les changements qui retiennent plus de paris que tes réglages, même
+        ceux que la recherche n'aurait pas choisis, classés par ce qu'ils rapportent sur toute la période.
         <strong>Gain en euros</strong> (par défaut) : ce que les paris retenus auraient rapporté, l'objectif qui compte.
         <strong>Gain prudent</strong> : le gain moins la part que la chance seule pourrait expliquer (un écart type, calculé à
         cotes justes). Il préfère beaucoup de paris corrects à quelques gros coups chanceux. <strong>Marge du hasard</strong> :
@@ -1932,6 +1942,7 @@
         Les familles « (exp.) » sont les variables expérimentales du panneau de filtres. Même quand une piste tient en test, attends quelques
         semaines de paris avant d'en faire ton réglage.
       </p>
+      </details>
       </div>
     </details>
 
@@ -3715,7 +3726,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261212073538", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261212073538", APP = "app.js?v=20261212073439";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261212103854", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261212103854", APP = "app.js?v=20261212103800";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
