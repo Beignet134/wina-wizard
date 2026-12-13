@@ -1700,6 +1700,7 @@ th.conf-th { letter-spacing: 0; }
 .rf-chip input:focus-visible + span { outline: 2px solid var(--violet); outline-offset: 2px; }
 .rf-chip small { font: 500 .7rem var(--font-mono); color: var(--ink-faint); }
 .rf-chip.vide span { opacity: .5; }
+.rf-note-cbk { display: inline-block; margin-top: .3rem; color: var(--gold); line-height: 1.4; }
 .rf-vars-compte { font-size: .76rem; color: var(--ink-dim); margin: .55rem 0 0; }
 .rf-vars-compte strong { color: var(--ink); font-weight: 600; }
 .rf-periodes { font-size: .8rem; color: var(--ink-dim); margin: .2rem 0 .1rem; }
@@ -1751,6 +1752,43 @@ th.conf-th { letter-spacing: 0; }
 .rf-mois-leg .rf-mois { margin-left: .5rem; }
 .rf-mois-leg .rf-mois:first-child { margin-left: 0; }
 .rf-aide { margin-top: 1.2rem; }
+/* Recherche de filtres, 12/12/2026 soir : détail des paris, plateau / pic, mois par mois, observation */
+.rf-voir { display: inline-block; margin-top: .3rem; font-size: .72rem; }
+.rf-memes { display: block; color: var(--ink-faint); font-size: .7rem; margin-top: .1rem; }
+.rf-relief { display: inline-block; margin: .3rem .45rem 0 0; padding: .02rem .45rem; border-radius: 999px; font-size: .68rem; border: 1px solid var(--line); color: var(--ink-dim); cursor: help; }
+.rf-relief.plateau { color: var(--up); border-color: rgba(55,217,155,.38); }
+.rf-relief.pic { color: var(--gold); border-color: rgba(244,192,103,.42); }
+.rf-table th { white-space: normal; }
+.rf-mm-t td.rf-mm-chg { max-width: 330px; }
+.rf-table tr.rf-det > td { padding: .15rem .7rem .95rem; text-align: left; background: rgba(255,255,255,.018); }
+.rf-det-in { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem 1.6rem; }
+.rf-det-t { font-size: .78rem; color: var(--ink); margin: .45rem 0 .3rem; font-weight: 600; }
+.rf-det-t .muted { font-weight: 400; }
+.rf-paris { list-style: none; margin: 0; padding: 0; font-size: .76rem; }
+.rf-paris li { display: grid; grid-template-columns: 2.9rem minmax(0, 1fr) auto; gap: .55rem; align-items: baseline; padding: .24rem 0 .24rem .5rem; border-bottom: 1px solid var(--line-soft); border-left: 2px solid transparent; }
+.rf-paris li.t { border-left-color: var(--violet); }
+.rf-paris .d { color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.rf-paris .m { color: var(--ink); overflow-wrap: anywhere; }
+.rf-paris .m small { display: block; color: var(--ink-faint); font-size: .7rem; }
+.rf-paris .g { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; white-space: nowrap; }
+.rf-det-plus { font-size: .72rem; margin: .3rem 0 0; }
+.rf-det-pied { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .7rem; font-size: .8rem; color: var(--ink-dim); }
+.rf-det-pied strong { color: var(--ink); }
+.rf-det-pied .btn { font-size: .78rem; padding: .35rem .75rem; min-height: 0; }
+.rf-mm { margin: 0 0 1.4rem; }
+.rf-mm .rf-h { margin-top: .2rem; }
+.rf-mm .verdict-box { margin: .3rem 0 .7rem; }
+.rf-mm-chg > span { display: block; color: var(--ink); font-size: .76rem; line-height: 1.35; }
+.rf-mm-chg > span + span { margin-top: .2rem; }
+.rf-mm-t th:nth-child(2), .rf-mm-t td:nth-child(2), .rf-mm-t th:nth-child(3) { text-align: left; }
+.rf-mm-chg .muted { color: var(--ink-faint); }
+.rf-table tr.rf-tot td { font-weight: 600; border-top: 1px solid var(--line); }
+.rf-recur { font-size: .8rem; color: var(--ink-dim); margin: .6rem 0 0; max-width: 80ch; }
+.rf-recur strong { color: var(--ink); font-weight: 600; }
+.rf-obs { margin: .4rem 0 1rem; border: 1px solid rgba(128,175,255,.28); border-radius: 12px; padding: .5rem .85rem .7rem; }
+.rf-obs .rf-h { margin-top: .25rem; }
+.rf-obs-x { color: var(--ink-faint); }
+.rf-obs-x:hover { color: var(--coral); }
 .rf-aide > summary { cursor: pointer; font-size: .8rem; color: var(--violet); list-style: none; }
 .rf-aide > summary::-webkit-details-marker { display: none; }
 .rf-aide > summary::before { content: "▸ "; }
@@ -1766,6 +1804,14 @@ th.conf-th { letter-spacing: 0; }
   .rf-table td.rf-chg::before { display: none; }
   .rf-chg small { margin-top: .1rem; }
   .rf-marge { display: inline; margin-left: .3rem; }
+  .rf-table td { flex-wrap: wrap; }
+  .rf-table td > .rf-marge { flex: 1 1 100%; text-align: right; margin-left: 0; }
+  .rf-det-in { grid-template-columns: 1fr; }
+  .cal-table tr.rf-det > td { display: block; padding: .3rem 0 .8rem; background: none; }
+  .cal-table tr.rf-det > td::before { content: none; }
+  .rf-table td.rf-mm-chg::before { display: block; margin-bottom: .15rem; }
+  .cal-table tr.rf-tot td:empty { display: none; }
+  .rf-obs { padding: .45rem .65rem .6rem; }
 }
 /* Fiabilité par championnat (29/11/2026) */
 .fl-intro { margin: -.5rem 0 .9rem; font-size: .85rem; max-width: 76ch; }
