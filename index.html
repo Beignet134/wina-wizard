@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261213103240">
+<link rel="stylesheet" href="style.css?v=20261213103754">
 </head>
 <body>
 <div class="topbar">
@@ -1887,6 +1887,7 @@
           </select>
         </div>
         <button type="button" class="btn btn-primary rf-go" id="rfLancer">Lancer la recherche</button>
+        <button type="button" class="btn rf-go" id="rfMmLancer" title="Relance la recherche pour chaque mois : elle choisit sur les mois d'avant, puis on regarde le mois suivant. Mêmes options. Compte 1 à 2 minutes.">Tester mois par mois</button>
       </div>
       <div class="rf-vars" id="rfVars">
         <div class="rf-vars-tete">
@@ -1900,8 +1901,10 @@
         <p class="rf-vars-compte" id="rfVarsCompte"></p>
       </div>
       <p class="rf-periodes" id="rfPeriodes"></p>
+      <div class="rf-obs" id="rfObs" hidden></div>
       <p class="rb-etat rf-etat" id="rfEtat" aria-live="polite"></p>
       <div class="rf-banniere" id="rfBanniere" hidden></div>
+      <div class="rf-mm" id="rfMm" hidden></div>
       <div class="pg-kpis" id="rfKpis" hidden></div>
       <div id="rfVerdict" class="verdict-box neutre" style="display:none;margin:.2rem 0 1rem"></div>
       <div id="rfResultats" hidden>
@@ -1931,14 +1934,29 @@
         test. Une piste sérieuse est verte la plupart des mois, pas seulement grâce à un bon mois.
         <strong>Qui ajoutent des paris</strong> : tous les changements qui retiennent plus de paris que tes réglages, même
         ceux que la recherche n'aurait pas choisis, classés par ce qu'ils rapportent sur toute la période.
+        <strong>Voir les paris</strong> : la liste des paris qu'une piste ajoute et retire (trait violet = période de test),
+        avec « Essayer cette piste seule » et « Mettre en observation ». <strong>Plateau</strong> : les valeurs voisines du
+        même réglage rapportent aussi, la piste ne tient pas à une seule valeur. <strong>Pic isolé</strong> : les valeurs
+        voisines rapportent moins que tes réglages, le gain tient à cette seule valeur, souvent un coup de chance. Les
+        changements qui ont exactement le même effet qu'un autre sont regroupés (« même effet : … ») ; ceux qui ne changent
+        aucun pari ne sont pas affichés.
+        <strong>Tester mois par mois</strong> : une seule date de coupure peut tromper. Ce test relance la recherche pour
+        chaque mois : elle choisit ses réglages sur les seuls mois d'avant, puis on regarde ce qu'ils rapportent le mois
+        suivant, et on additionne. C'est ce que la recherche t'aurait vraiment fait gagner ou perdre si tu l'avais suivie.
+        <strong>Pistes en observation</strong> : le site compte ce qu'une piste rapporte sur les seuls matchs joués après
+        son ajout (à partir du lendemain), par rapport à tes réglages du moment. Ces matchs n'existaient pas quand tu l'as
+        choisie : c'est le seul test qui ne peut pas tricher. La liste est gardée dans ce navigateur.
         <strong>Gain en euros</strong> (par défaut) : ce que les paris retenus auraient rapporté, l'objectif qui compte.
         <strong>Gain prudent</strong> : le gain moins la part que la chance seule pourrait expliquer (un écart type, calculé à
         cotes justes). Il préfère beaucoup de paris corrects à quelques gros coups chanceux. <strong>Marge du hasard</strong> :
         l'écart en test n'est démontré que s'il dépasse environ deux écarts types. <strong>Variables</strong> : le chiffre de
         chaque case est le nombre de changements essayés à la première étape. Moins tu en coches, moins la recherche a de chances
         de trouver une fausse piste par hasard. « Pour les catégories » limite les réglages propres à une catégorie (edge,
-        espérance…, forces pour le score exact) et l'ajout ou le retrait de catégories. Les ligues, scores ou issues une à une ne
-        sont pas proposés : trop de combinaisons, la recherche trouverait toujours quelque chose par pur hasard.
+        espérance…, forces pour le score exact) et l'ajout ou le retrait de catégories. Les ligues et les scores un à un ne
+        sont pas proposés : trop de combinaisons, la recherche trouverait toujours quelque chose par pur hasard. Pour le score
+        exact, elle essaie seulement quelques groupes de scores (sans le 0-0, sans les nuls, petits scores, 3 buts au plus,
+        2 buts d'écart au plus) ; pour le vainqueur, le retrait d'une des trois issues. « Autres sites » ne joue que sur les
+        paris dont d'autres bookmakers ont une cote, relevée depuis fin octobre seulement.
         Les familles « (exp.) » sont les variables expérimentales du panneau de filtres. Même quand une piste tient en test, attends quelques
         semaines de paris avant d'en faire ton réglage.
       </p>
@@ -3726,7 +3744,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261213103347", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261213103347", APP = "app.js?v=20261213103240";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261213103855", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261213103855", APP = "app.js?v=20261213103754";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
