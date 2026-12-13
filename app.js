@@ -419,6 +419,8 @@ function liguesCochees(prefixe) {
 // estMatchSelection() (liste de mots-clés, plus bas), mémoïsée ici : les
 // filtres tournent plusieurs fois par rendu sur plusieurs milliers de lignes.
 function selectionsExclues(prefixe) {
+  const sur = btSurcharge(prefixe + "ExclSel");          // recherche de filtres (12/12/2026)
+  if (sur !== null) return sur === "1";
   const boite = $(prefixe + "ExclSel");
   return !!(boite && boite.checked);
 }
@@ -528,6 +530,9 @@ function estSelectionNationale(pays, ligue) {
 // catégorie : n'a aucun effet sur les autres (voir l'usage dans btFiltered/
 // renderUpcoming, gardé par r.categorie === CATEGORY_RESULT).
 function issuesVmCochees(prefixe) {
+  // Recherche de filtres (12/12/2026) : issues pariées surchargées (tableau vide = pas de filtre).
+  if (prefixe === "bt" && BT_SURCHARGE && Array.isArray(BT_SURCHARGE.__issuesVm))
+    return BT_SURCHARGE.__issuesVm.length ? new Set(BT_SURCHARGE.__issuesVm) : null;
   const boites = document.querySelectorAll("." + prefixe + "IssueVmChk");
   if (!boites.length) return null;
   const choisies = [...boites].filter(b => b.checked).map(b => b.value);
@@ -542,6 +547,9 @@ function issuesVmCochees(prefixe) {
 // catégorie : n'a aucun effet sur les autres (gardé par r.categorie ===
 // CATEGORY_SCORE dans btFiltered/renderUpcoming).
 function scoreExCochees(prefixe) {
+  // Recherche de filtres (12/12/2026) : scores pariés surchargés (tableau vide = pas de filtre).
+  if (prefixe === "bt" && BT_SURCHARGE && Array.isArray(BT_SURCHARGE.__scoresEx))
+    return BT_SURCHARGE.__scoresEx.length ? new Set(BT_SURCHARGE.__scoresEx) : null;
   const boites = document.querySelectorAll("." + prefixe + "ScoreExChk");
   if (!boites.length) return null;
   const choisies = [...boites].filter(b => b.checked).map(b => b.value);
@@ -1517,8 +1525,9 @@ const MOMENT_HEURES = WIZARD_DATA.moment_pari_heures || [];
 const MOMENT_DISPO = MOMENT_HEURES.length > 0 && (WIZARD_DATA.dc_backtest || []).some(r => r.mp);
 
 function momentPari() {
-  const s = $("btMoment");
-  const h = s && s.value ? Number(s.value) : null;
+  const s = $("btMoment"), sur = btSurcharge("btMoment");   // recherche de filtres (12/12/2026)
+  const v = sur !== null ? sur : (s ? s.value : "");
+  const h = v ? Number(v) : null;
   return h && MOMENT_DISPO && MOMENT_HEURES.includes(h) ? h : null;
 }
 
@@ -4172,7 +4181,11 @@ function cbkDonneesDispo(pref) {
 function cbkLireFiltres(pref) {
   pref = pref || "u";
   const box = document.getElementById(pref === "u" ? "cbkFiltres" : pref + "CbkFiltres");
-  const lire = (id, def) => { const el = document.getElementById(id); return el ? el.value : def; };
+  const lire = (id, def) => {
+    const sur = pref === "bt" ? btSurcharge(id) : null;   // recherche de filtres (12/12/2026)
+    if (sur !== null) return sur;
+    const el = document.getElementById(id); return el ? el.value : def;
+  };
   const f = {
     ev: parseFloat(lire(pref + "CbkEv", "-999")),
     gain: parseFloat(lire(pref + "CbkGain", "0")),
@@ -7833,7 +7846,8 @@ function btFiltrerWinamax(opts) {
   // Scores exacts inclus pour "Score exact" — voir scoreExCochees, même
   // principe, propre à cette catégorie.
   const scoresEx = scoreExCochees("bt");
-  const dedup = $("btDedup") ? $("btDedup").value === "1" : false;
+  const dedupSur = btSurcharge("btDedup");               // recherche de filtres (12/12/2026)
+  const dedup = dedupSur !== null ? dedupSur === "1" : ($("btDedup") ? $("btDedup").value === "1" : false);
   const devig = $("btDevig") ? $("btDevig").value === "1" : false;
   const modeXg = $("btEnrichi") ? $("btEnrichi").value : "sans";
   // Intervalle de dates choisi au calendrier — remplace l'ancienne fenêtre
@@ -14095,7 +14109,10 @@ const rfDateFr = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
 const RF_FAMILLES = [["cat", "Catégories incluses"], ["btEdge", "Edge minimum"], ["btEvPos", "Espérance minimum"], ["btEvMax", "Espérance maximum"],
   ["btFiltreQueue", "Marchés de queue"], ["btEdgeDevigMax", "Edge dévigué maximum"], ["btProbaModele", "Probabilité modèle"],
   ["hist", "Historique minimum"], ["mvt", "Mouvement de la cote"], ["cote", "Plage de cotes"], ["forces", "Forces attaque / défense"],
-  ["vxButs", "Buts attendus (exp.)"], ["vxCal", "Repos et trêve (exp.)"], ["vxSaison", "Saison et forme (exp.)"], ["vxConf", "Indice de confiance (exp.)"]];
+  ["vxButs", "Buts attendus (exp.)"], ["vxCal", "Repos et trêve (exp.)"], ["vxSaison", "Saison et forme (exp.)"], ["vxConf", "Indice de confiance (exp.)"],
+  // Ajoutées le 12/12/2026 (demande : « peux-tu ajouter des variables que la recherche peut changer ? »).
+  ["issues", "Issues pariées (Vainqueur)"], ["scores", "Scores pariés (Score exact)"], ["moment", "Moment du pari"],
+  ["cbk", "Autres sites"], ["sel", "Sélections nationales"], ["dedup", "Paris par match"]];
 let RF_FAM_OFF = new Set(), RF_CAT_OFF = new Set();
 try {
   RF_FAM_OFF = new Set(JSON.parse(localStorage.getItem("ww_rf_fam_off") || "[]"));
@@ -14109,6 +14126,12 @@ function rfFamille(v) {
   if (/^btMvt(Min|Max)$/.test(v.cle)) return {fam: "mvt", cat: null};
   if (/^btCote(Min|Max)$/.test(v.cle)) return {fam: "cote", cat: null};
   if (/^bt(Att|Def)Se(Min|Max)$/.test(v.cle)) return {fam: "forces", cat: CATEGORY_SCORE};
+  if (v.cle.startsWith("vmIss:")) return {fam: "issues", cat: CATEGORY_RESULT};
+  if (v.cle.startsWith("scEx:")) return {fam: "scores", cat: CATEGORY_SCORE};
+  if (v.cle === "btMoment") return {fam: "moment", cat: null};
+  if (v.cle.startsWith("btCbk")) return {fam: "cbk", cat: null};
+  if (v.cle === "btExclSel") return {fam: "sel", cat: null};
+  if (v.cle === "btDedup") return {fam: "dedup", cat: null};
   const bases = ["btEdgeDevigMax", "btFiltreQueue", "btProbaModele", "btEvPos", "btEvMax", "btEdge"];
   for (const b of bases) {
     if (!v.cle.startsWith(b)) continue;
@@ -14153,11 +14176,29 @@ function rfMajCompte() {
     if (!RF_FAM_OFF.has(k) && n) { total += n; nFam++; }
   });
   const c = $("rfVarsCompte");
+  // Le moment du pari relit tous les relevés de cotes : ~1,3 s la 1re fois, mis en cache ensuite.
+  const nMo = RF_FAM_OFF.has("moment") ? 0 : (parFam.moment || 0);
+  const sec = Math.max(1, Math.round((total - nMo) * 0.055 + nMo * 0.5));
+  // Autres sites : cotes relevées depuis fin octobre seulement. Si la coupure tombe avant,
+  // ces filtres ne changent rien en apprentissage et la recherche ne peut jamais les choisir.
+  let noteCbk = "";
+  if (!RF_FAM_OFF.has("cbk") && parFam.cbk) {
+    try {
+      const debut = btCbrInfo().debut, inp = $("rfDate");
+      const rows = btFiltered(), coupe = (inp && inp.value) || rfCoupeDefaut(rows);
+      if (debut) {
+        const jours = (Date.parse(coupe) - Date.parse(debut)) / 864e5;
+        const conseil = new Date(Date.parse(debut) + 28 * 864e5).toISOString().slice(0, 10);
+        if (jours < 21) noteCbk = `<br><span class="rf-note-cbk">Autres sites : leurs cotes ne sont relevées que depuis le ${rfDateFr(debut)}. Avec un test qui commence le ${rfDateFr(coupe)}, la recherche ne les voit pas en apprentissage et ne les choisira pas. Pour les essayer, fais commencer le test vers le ${rfDateFr(conseil)}.</span>`;
+      }
+    } catch (e) { /* rien */ }
+  }
   if (c) c.innerHTML = total
-    ? `<strong>${nFam}</strong> variable${nFam > 1 ? "s" : ""} · <strong>${total}</strong> changements essayés à chaque étape, soit environ ${Math.max(1, Math.round(total * 0.055))} s par étape`
+    ? `<strong>${nFam}</strong> variable${nFam > 1 ? "s" : ""} · <strong>${total}</strong> changements essayés à chaque étape, soit environ ${sec} s par étape${noteCbk}`
     : `<span class="neg">Aucun changement possible : coche au moins une variable et une catégorie.</span>`;
-  const b = $("rfLancer");
+  const b = $("rfLancer"), b2 = $("rfMmLancer");
   if (b && b.dataset.enCours !== "1") b.disabled = !total;
+  if (b2 && b2.dataset.enCours !== "1") b2.disabled = !total;
 }
 function rfVariantesToutes(S) {
   const V = [], add = (cle, quoi, de, vers, delta) => V.push({cle, quoi, de, vers, delta});
@@ -14220,16 +14261,84 @@ function rfVariantesToutes(S) {
           .forEach(v => add("bt" + ch + "Max", `${nom} · Score exact : plafond`, fh(b.hi), fh(v), {["bt" + ch + "Max"]: v}));
       });
     }
+    // ---- Ajouts du 12/12/2026 ----
+    // Issues pariées · Vainqueur du match : retirer une issue, ou remettre une issue écartée.
+    if (cats.includes(CATEGORY_RESULT)) {
+      const toutes = [...document.querySelectorAll(".btIssueVmChk")].map(b => b.value);
+      if (toutes.length) {
+        const cur = issuesVmCochees("bt"), dedans = cur ? toutes.filter(x => cur.has(x)) : toutes.slice();
+        const nomI = c => RESULT_LABEL[c] || c, txt = L => L.length === toutes.length ? "toutes" : L.map(nomI).join(" + ");
+        toutes.forEach(c => {
+          const on = dedans.includes(c);
+          if (on && dedans.length < 2) return;
+          const nv = on ? dedans.filter(x => x !== c) : toutes.filter(x => x === c || dedans.includes(x));
+          add("vmIss:" + c, "Issues pariées · Vainqueur", txt(dedans), txt(nv), {__issuesVm: nv.length === toutes.length ? [] : nv});
+        });
+      }
+    }
+    // Scores pariés · Score exact : quelques groupes qui ont un sens (jamais score par score : surapprentissage).
+    if (cats.includes(CATEGORY_SCORE)) {
+      const toutes = [...document.querySelectorAll(".btScoreExChk")].map(b => b.value);
+      if (toutes.length) {
+        const cur = scoreExCochees("bt"), dedans = cur ? toutes.filter(x => cur.has(x)) : toutes.slice();
+        const sc = x => { const m = SCORE_RE.exec(x); return m ? [+m[1], +m[2]] : null; };
+        const GROUPES = [
+          ["sans le 0-0", x => { const t = sc(x); return !t || t[0] + t[1] > 0; }],
+          ["sans les nuls", x => { const t = sc(x); return !t || t[0] !== t[1]; }],
+          ["petits scores seulement (0 ou 1 but par équipe)", x => { const t = sc(x); return !!t && t[0] <= 1 && t[1] <= 1; }],
+          ["3 buts au plus", x => { const t = sc(x); return !!t && t[0] + t[1] <= 3; }],
+          ["2 buts d'écart au plus", x => { const t = sc(x); return !!t && Math.abs(t[0] - t[1]) <= 2; }],
+        ];
+        const de = cur ? `${dedans.length} score${dedans.length > 1 ? "s" : ""} choisis` : "tous";
+        if (cur) add("scEx:tous", "Scores pariés · Score exact", de, "tous", {__scoresEx: []});
+        GROUPES.forEach(([nom, f], i) => {
+          const nv = dedans.filter(f);
+          if (nv.length && nv.length < dedans.length) add("scEx:" + i, "Scores pariés · Score exact", de, nom, {__scoresEx: nv});
+        });
+      }
+    }
+    // Moment du pari : jouer plus tôt (relevé au moins N h avant le match).
+    const elMo = $("btMoment");
+    if (elMo && MOMENT_DISPO) {
+      const cur = momentPari() ? String(momentPari()) : "", oc = [...elMo.options].find(o => o.value === cur);
+      [...elMo.options].forEach(o => {
+        if (o.value !== cur && (!o.value || MOMENT_HEURES.includes(Number(o.value))))
+          add("btMoment", "Moment du pari", oc ? rfOpt(oc) : "Dernier relevé avant le match", rfOpt(o), {btMoment: o.value});
+      });
+    }
+    // Filtres entre bookmakers (seulement les paris dont d'autres sites ont une cote, depuis fin octobre).
+    if ($("btCbkFiltres") && cbkDonneesDispo("bt")) {
+      [["btCbkRang", "Autres sites : Winamax face aux autres"], ["btCbkDesac", "Autres sites : désaccord sur l'issue"],
+       ["btCbkEv", "Autres sites : espérance au meilleur site"], ["btCbkGain", "Autres sites : écart de cote"],
+       ["btCbkMatch", "Autres sites : désaccord sur le match"], ["btCbkSans", "Autres sites : paris sans autre site"]].forEach(([id, nom]) => {
+        const el = $(id);
+        if (!el || el.tagName !== "SELECT") return;
+        const sur = btSurcharge(id), cur = sur !== null ? sur : el.value, oc = [...el.options].find(o => o.value === cur);
+        [...el.options].forEach(o => { if (o.value !== cur) add(id, nom, oc ? rfOpt(oc) : cur, rfOpt(o), {[id]: o.value}); });
+      });
+    }
+    // Sélections nationales
+    if ($("btExclSel")) {
+      const on = selectionsExclues("bt");
+      add("btExclSel", "Sélections nationales", on ? "exclues" : "incluses", on ? "incluses" : "exclues", {btExclSel: on ? "0" : "1"});
+    }
+    // Un seul pari par match et par catégorie
+    const elDd = $("btDedup");
+    if (elDd) {
+      const sur = btSurcharge("btDedup"), un = (sur !== null ? sur : elDd.value) === "1";
+      add("btDedup", "Paris par match", un ? "un seul par match" : "tous", un ? "tous" : "un seul par match", {btDedup: un ? "0" : "1"});
+    }
   } finally { BT_SURCHARGE = null; }
   return V;
 }
 // Rejoue le filtre avec les surcharges S ; résultats séparés apprentissage (date < coupe) / test.
-function rfEvaluer(S, coupe) {
+function rfEvaluer(S, coupe, fin) {
   BT_SURCHARGE = S;
   let rows;
   try { rows = btFiltered(); } finally { BT_SURCHARGE = null; }
   const P = [0, 1].map(() => ({n: 0, w: 0, net: 0, mise: 0, v0: 0})), tm = new Map(), mo = {};
   rows.forEach(r => {
+    if (fin && r.date >= fin) return;          // test mois par mois : on s'arrête à la fin du mois joué
     const m = btStakeFor(r), v = r.profit * m, p = P[r.date < coupe ? 0 : 1];
     const km = (r.date || "").slice(0, 7); mo[km] = (mo[km] || 0) + v;
     p.n++; p.net += v; p.mise += m; if (r.gagne) p.w++;
@@ -14279,6 +14388,8 @@ function renderRecherche(force) {
   rfPeriodes(rows, inp && inp.value ? inp.value : rfCoupeDefaut(rows));
   rfMajCompte();
   rfBanniere();
+  rfObsAfficher();
+  if (RF_MM) rfMmAfficher();
 }
 function rfBanniere() {
   const b = $("rfBanniere");
@@ -14286,7 +14397,7 @@ function rfBanniere() {
   const essai = RF_AVANT !== null;
   const perime = RF_RES && !essai && RF_RES.sig !== rfSignature();
   if (essai) {
-    b.innerHTML = `<span><strong>Essai en cours :</strong> la page affiche les réglages trouvés par la recherche. Recharger la page remet les tiens.</span><button type="button" class="btn" data-rf-revenir>Revenir à mes réglages</button>`;
+    b.innerHTML = `<span><strong>Essai en cours :</strong> la page affiche les réglages essayés. Recharger la page remet les tiens.</span><button type="button" class="btn" data-rf-revenir>Revenir à mes réglages</button>`;
   } else if (perime) {
     b.innerHTML = `<span><strong>Tes réglages ont changé</strong> depuis cette recherche : les résultats ci-dessous partent des anciens. Relance la recherche.</span>`;
   }
@@ -14294,42 +14405,27 @@ function rfBanniere() {
   if ($("rfRevenir")) $("rfRevenir").hidden = !essai;
   if ($("rfEssayer")) $("rfEssayer").disabled = essai || perime || !RF_RES || !RF_RES.etapes.length;
 }
-function rfLancer() {
-  const bouton = $("rfLancer"), etat = $("rfEtat");
-  if (RF_JETON && bouton.dataset.enCours === "1") {           // second clic : arrêter
-    RF_JETON++; bouton.dataset.enCours = ""; bouton.textContent = "Lancer la recherche";
-    etat.textContent = "Recherche arrêtée."; rfMajCompte(); return;
-  }
-  if (RF_AVANT !== null) { etat.textContent = "Reviens d'abord à tes réglages pour relancer une recherche."; return; }
-  let rows0;
-  try { rows0 = btFiltered(); } catch (e) { return; }
-  const coupe = ($("rfDate") && $("rfDate").value) || rfCoupeDefaut(rows0);
-  const obj = $("rfObjectif").value, frac = parseFloat($("rfMinParis").value), max = parseInt($("rfMax").value, 10);
-  const res = {coupe, obj, frac, max, sig: rfSignature(), etapes: [], pistes: [], nEval: 1, t0: performance.now()};
-  res.base = rfEvaluer({}, coupe);
-  if (res.base.A.n < 20 || res.base.T.n < 10) {
-    etat.textContent = `Pas assez de paris de chaque côté de la coupure (${res.base.A.n} en apprentissage, ${res.base.T.n} en test) : déplace la date.`;
-    return;
-  }
-  const nMin = Math.max(20, Math.ceil(frac * res.base.A.n));
-  if (!rfVariantes({}).length) { etat.textContent = "Coche au moins une variable et une catégorie."; return; }
-  res.vars = RF_FAMILLES.filter(([k]) => !RF_FAM_OFF.has(k)).map(([, nom]) => nom.toLowerCase());
-  const jeton = ++RF_JETON;
-  bouton.dataset.enCours = "1"; bouton.textContent = "Arrêter";
+// Recherche pas à pas (gloutonne), partagée depuis le 12/12/2026 par « Lancer la recherche » et « Tester mois par mois ».
+// o = {coupe, fin, obj, frac, max, toutes} ; fin (exclue) borne la période de test ("" = jusqu'au dernier pari).
+function rfGlouton(o, jeton, majEtat, fini) {
+  const res = {coupe: o.coupe, fin: o.fin || "", obj: o.obj, frac: o.frac, max: o.max, etapes: [], pistes: [], nEval: 1, t0: performance.now()};
+  res.base = rfEvaluer({}, o.coupe, o.fin);
+  const nMin = Math.max(20, Math.ceil(o.frac * res.base.A.n));
   let S = {}, courant = res.base, file = rfVariantes(S), k = 0;
   const pas = () => {
     if (jeton !== RF_JETON) return;
     const t0 = performance.now();
-    while (k < file.length && performance.now() - t0 < 120) { file[k].res = rfEvaluer(Object.assign({}, S, file[k].delta), coupe); k++; res.nEval++; }
-    etat.textContent = `Étape ${res.etapes.length + 1} (sur ${max} au plus) · ${k} / ${file.length} changements essayés`;
+    while (k < file.length && performance.now() - t0 < 120) { file[k].res = rfEvaluer(Object.assign({}, S, file[k].delta), o.coupe, o.fin); k++; res.nEval++; }
+    majEtat(res.etapes.length + 1, k, file.length);
     if (k < file.length) { setTimeout(pas, 0); return; }
-    const o0 = rfObjectif(courant.A, obj);
-    file.forEach(x => { x.ok = x.res.A.n >= nMin; x.gain = rfObjectif(x.res.A, obj) - o0; });
-    if (!res.etapes.length) {          // première passe : chaque changement seul, par rapport à tes réglages
+    const o0 = rfObjectif(courant.A, o.obj);
+    file.forEach(x => { x.ok = x.res.A.n >= nMin; x.gain = rfObjectif(x.res.A, o.obj) - o0; });
+    if (o.toutes && !res.etapes.length) {          // première passe : chaque changement seul, par rapport à tes réglages
       const nb = res.base.A.n + res.base.T.n;
-      res.toutes = file.map(x => ({quoi: x.quoi, de: x.de, vers: x.vers, gain: x.gain, ok: x.ok, A: x.res.A, T: x.res.T, mo: x.res.mo,
+      res.toutes = file.map(x => ({quoi: x.quoi, de: x.de, vers: x.vers, cle: x.cle, delta: x.delta, gain: x.gain, ok: x.ok, A: x.res.A, T: x.res.T, mo: x.res.mo,
                                    dn: x.res.A.n + x.res.T.n - nb, e: rfEcart(x.res.tm, res.base.tm)}));
-      res.pistes = res.toutes.filter(x => x.ok && x.gain > 0).sort((a, b) => b.gain - a.gain);
+      rfNettoyer(res);
+      res.pistes = res.toutes.filter(x => x.ok && x.gain > 0 && !x.doublon).sort((a, b) => b.gain - a.gain);
     }
     const seuil = Math.max(1e-6, 0.01 * Math.abs(o0));
     const best = file.filter(x => x.ok && x.gain > seuil).sort((a, b) => b.gain - a.gain)[0];
@@ -14339,18 +14435,283 @@ function rfLancer() {
                        eBase: rfEcart(best.res.tm, res.base.tm), ePrec: rfEcart(best.res.tm, courant.tm)});
       courant = best.res;
     }
-    if (best && res.etapes.length < max) { file = rfVariantes(S); k = 0; setTimeout(pas, 0); return; }
-    // terminé
-    bouton.dataset.enCours = ""; bouton.textContent = "Relancer la recherche";
+    if (best && res.etapes.length < o.max) { file = rfVariantes(S); k = 0; setTimeout(pas, 0); return; }
     res.duree = performance.now() - res.t0;
     res.etapes.forEach(e => { delete e.tm; });
-    res.mois = [...new Set([res.base].concat(res.toutes || []).flatMap(x => Object.keys(x.mo || {})))].filter(Boolean).sort();
-    RF_RES = res;
-    etat.textContent = `${res.nEval} variantes rejouées en ${(res.duree / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 1})} s · variables : ${res.vars.join(", ")}.`;
-    rfAfficher();
+    fini(res);
   };
-  etat.textContent = "Recherche…";
   setTimeout(pas, 30);
+}
+// Doublons, changements sans effet, plateau ou pic isolé (12/12/2026).
+function rfNettoyer(res) {
+  const B = res.base;
+  const sigOf = x => [x.A.n, x.T.n, x.A.net.toFixed(2), x.T.net.toFixed(2), x.A.mise.toFixed(2), x.T.mise.toFixed(2)].join("|");
+  const sB = sigOf(B), vus = new Map();
+  res.nSansEffet = 0; res.nDoublons = 0;
+  res.toutes.forEach((x, i) => {
+    x.i = i;
+    const sg = sigOf(x);
+    if (sg === sB) { x.sansEffet = true; res.nSansEffet++; return; }
+    if (vus.has(sg)) {
+      const r = res.toutes[vus.get(sg)];
+      (r.memes = r.memes || []).push(x.quoi === r.quoi ? x.vers : `${x.quoi} : ${x.vers}`);
+      x.doublon = true; res.nDoublons++;
+      return;
+    }
+    vus.set(sg, i);
+  });
+  // Plateau / pic : parmi les valeurs d'un même réglage chiffré, du même côté de ton réglage (ajoute ou retire des
+  // paris), rangées de la plus proche à la plus éloignée. Gain mesuré sur toute la période.
+  const gT = x => x.A.net + x.T.net - B.A.net - B.T.net;
+  const groupes = new Map();
+  res.toutes.forEach(x => {
+    if (x.sansEffet || x.doublon || !x.dn) return;
+    const ks = Object.keys(x.delta || {});
+    if (ks.length !== 1 || ks[0] !== x.cle || !isFinite(parseFloat(x.delta[x.cle]))) return;
+    const k = x.cle + (x.dn > 0 ? "+" : "-");
+    if (!groupes.has(k)) groupes.set(k, []);
+    groupes.get(k).push(x);
+  });
+  groupes.forEach(L => {
+    L.sort((a, b) => Math.abs(a.dn) - Math.abs(b.dn));
+    L.forEach((x, j) => {
+      if (gT(x) <= 0.5) return;
+      const v = [L[j - 1], L[j + 1]].filter(Boolean);
+      if (v.length) x.relief = v.some(y => gT(y) > 0.5) ? "plateau" : "pic";
+    });
+  });
+}
+function rfBoutonsRepos() {
+  const a = $("rfLancer"), b = $("rfMmLancer");
+  if (a) { a.dataset.enCours = ""; a.textContent = RF_RES ? "Relancer la recherche" : "Lancer la recherche"; }
+  if (b) { b.dataset.enCours = ""; b.textContent = RF_MM ? "Relancer le test mois par mois" : "Tester mois par mois"; }
+}
+function rfLancer() {
+  const bouton = $("rfLancer"), etat = $("rfEtat");
+  if (RF_JETON && bouton.dataset.enCours === "1") {           // second clic : arrêter
+    RF_JETON++; rfBoutonsRepos();
+    etat.textContent = "Recherche arrêtée."; rfMajCompte(); return;
+  }
+  if (RF_AVANT !== null) { etat.textContent = "Reviens d'abord à tes réglages pour relancer une recherche."; return; }
+  let rows0;
+  try { rows0 = btFiltered(); } catch (e) { return; }
+  const coupe = ($("rfDate") && $("rfDate").value) || rfCoupeDefaut(rows0);
+  const obj = $("rfObjectif").value, frac = parseFloat($("rfMinParis").value), max = parseInt($("rfMax").value, 10);
+  const base = rfEvaluer({}, coupe);
+  if (base.A.n < 20 || base.T.n < 10) {
+    etat.textContent = `Pas assez de paris de chaque côté de la coupure (${base.A.n} en apprentissage, ${base.T.n} en test) : déplace la date.`;
+    return;
+  }
+  if (!rfVariantes({}).length) { etat.textContent = "Coche au moins une variable et une catégorie."; return; }
+  const sig = rfSignature(), vars = RF_FAMILLES.filter(([k]) => !RF_FAM_OFF.has(k)).map(([, nom]) => nom.toLowerCase());
+  const jeton = ++RF_JETON;
+  rfBoutonsRepos();
+  bouton.dataset.enCours = "1"; bouton.textContent = "Arrêter";
+  etat.textContent = "Recherche…";
+  rfGlouton({coupe, fin: "", obj, frac, max, toutes: true}, jeton,
+    (e, k, n) => { etat.textContent = `Étape ${e} (sur ${max} au plus) · ${k} / ${n} changements essayés`; },
+    res => {
+      res.sig = sig; res.vars = vars;
+      res.mois = [...new Set([res.base].concat(res.toutes || []).flatMap(x => Object.keys(x.mo || {})))].filter(Boolean).sort();
+      RF_RES = res;
+      rfBoutonsRepos();
+      etat.textContent = `${res.nEval} variantes rejouées en ${(res.duree / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 1})} s · variables : ${res.vars.join(", ")}.`;
+      rfAfficher();
+    });
+}
+// ---------- Test mois par mois (12/12/2026) : pour chaque mois, la recherche choisit sur les mois d'avant, puis on
+// regarde ce que ses réglages rapportent ce mois-là. On additionne : c'est ce que la recherche aurait vraiment rapporté.
+let RF_MM = null;
+const rfMoisSuivant = m => { const [a, b] = m.split("-").map(Number); return b === 12 ? `${a + 1}-01` : `${a}-${String(b + 1).padStart(2, "0")}`; };
+function rfMmLancer() {
+  const bouton = $("rfMmLancer"), etat = $("rfEtat");
+  if (RF_JETON && bouton.dataset.enCours === "1") {
+    RF_JETON++; rfBoutonsRepos(); etat.textContent = "Test mois par mois arrêté."; rfMajCompte(); return;
+  }
+  if (RF_AVANT !== null) { etat.textContent = "Reviens d'abord à tes réglages pour lancer le test mois par mois."; return; }
+  let rows;
+  try { rows = btFiltered(); } catch (e) { return; }
+  if (!rfVariantes({}).length) { etat.textContent = "Coche au moins une variable et une catégorie."; return; }
+  const obj = $("rfObjectif").value, frac = parseFloat($("rfMinParis").value), max = parseInt($("rfMax").value, 10);
+  const mois = [...new Set(rows.map(r => (r.date || "").slice(0, 7)).filter(Boolean))].sort();
+  const plis = [];
+  mois.forEach((m, i) => {
+    if (!i) return;
+    const coupe = m + "-01", fin = rfMoisSuivant(m) + "-01";
+    const nA = rows.filter(r => r.date < coupe).length, nT = rows.filter(r => r.date >= coupe && r.date < fin).length;
+    if (nA >= 100 && nT >= 5) plis.push({m, coupe, fin});      // 100 paris au moins pour choisir : sinon le test ne veut rien dire
+  });
+  if (!plis.length) { etat.textContent = "Pas assez de paris pour ce test : il faut au moins 100 paris avant le premier mois joué."; return; }
+  const jeton = ++RF_JETON, sig = rfSignature(), t0 = performance.now(), out = [], debut = rows.map(r => r.date).sort()[0];
+  rfBoutonsRepos();
+  bouton.dataset.enCours = "1"; bouton.textContent = "Arrêter";
+  let i = 0;
+  const suivant = () => {
+    if (jeton !== RF_JETON) return;
+    if (i >= plis.length) {
+      RF_MM = {sig, obj, frac, max, debut, plis: out, duree: performance.now() - t0};
+      rfBoutonsRepos();
+      etat.textContent = `Test mois par mois : ${out.length} mois rejoués en ${Math.round(RF_MM.duree / 1000)} s.`;
+      rfMmAfficher();
+      return;
+    }
+    const P = plis[i];
+    rfGlouton({coupe: P.coupe, fin: P.fin, obj, frac, max, toutes: false}, jeton,
+      (e, k, n) => { etat.textContent = `Mois par mois · ${flMoisFr(P.m)} (${i + 1} sur ${plis.length}) · étape ${e} · ${k} / ${n} changements essayés`; },
+      res => {
+        const F = res.etapes.length ? res.etapes[res.etapes.length - 1] : null;
+        out.push({m: P.m, coupe: P.coupe, A: res.base.A, T: res.base.T, FT: F ? F.T : null, e: F ? F.eBase : {d: 0, n: 0, se: 0},
+                  etapes: res.etapes.map(x => ({quoi: x.quoi, de: x.de, vers: x.vers}))});
+        i++;
+        setTimeout(suivant, 0);
+      });
+  };
+  etat.textContent = "Test mois par mois…";
+  suivant();
+}
+function rfMmAfficher() {
+  const z = $("rfMm");
+  if (!z) return;
+  const M = RF_MM;
+  if (!M || !M.plis.length) { z.hidden = true; return; }
+  const P = M.plis, eu = blEurEntier;
+  const d = P.reduce((a, p) => a + p.e.d, 0), se = Math.sqrt(P.reduce((a, p) => a + p.e.se * p.e.se, 0));
+  const marge = Math.round(1.96 * se).toLocaleString("fr-FR");
+  const nChg = P.filter(p => p.etapes.length).length, mieux = P.filter(p => p.e.d > 0.5).length;
+  const nM = `${P.length} mois`;
+  let cls, txt;
+  if (!nChg) {
+    cls = "bon";
+    txt = `<strong>Aucun mois, la recherche n'a trouvé mieux que tes réglages sur les mois d'avant.</strong> Elle n'aurait rien changé.`;
+  } else if (d > 1.96 * se) {
+    cls = "bon";
+    txt = `<strong>Suivie mois par mois, la recherche aurait fait mieux que tes réglages, au-delà du hasard :</strong> ${blE(d)} sur ${nM} (marge du hasard ± ${marge} €). Regarde les changements qui reviennent, puis mets-les en observation avant d'en faire ton réglage.`;
+  } else if (d > 0.5) {
+    cls = "neutre";
+    txt = `<strong>Suivie mois par mois, la recherche aurait fait un peu mieux, mais dans la marge du hasard :</strong> ${blE(d)} sur ${nM} (marge ± ${marge} €). Rien n'est démontré.`;
+  } else {
+    cls = "mauvais";
+    txt = `<strong>Suivie mois par mois, la recherche aurait fait moins bien que tes réglages :</strong> ${blE(d)} sur ${nM} (marge du hasard ± ${marge} €). Elle colle au passé : garde tes réglages.`;
+  }
+  if (nChg) txt += ` Elle bat tes réglages ${mieux} mois sur ${P.length}.`;
+  const lignes = P.map(p => {
+    const chg = p.etapes.length ? p.etapes.map(e => `<span>${e.quoi} <span class="muted">→</span> ${e.vers}</span>`).join("") : `<span class="muted">aucun : tes réglages restent les meilleurs</span>`;
+    const cel = o => `<span><strong class="${o.net >= 0 ? "pos" : "neg"}">${eu(o.net)}</strong> · ${o.n} p</span>`;
+    return `<tr>
+      <td>${flMoisFr(p.m)}</td>
+      <td data-label="Appris sur" title="Du ${rfDateFr(M.debut)} au ${rfDateFr(new Date(Date.parse(p.coupe) - 864e5).toISOString().slice(0, 10))}">jusqu'au ${rfDateFr(new Date(Date.parse(p.coupe) - 864e5).toISOString().slice(0, 10))} · ${p.A.n} p</td>
+      <td data-label="Changements choisis" class="rf-chg rf-mm-chg">${chg}</td>
+      <td data-label="Tes réglages">${cel(p.T)}</td>
+      <td data-label="Avec la recherche">${p.FT ? cel(p.FT) : '<span class="muted">les tiens</span>'}</td>
+      <td data-label="Écart">${p.e.n ? `<span><b class="rf-ap ${p.e.d > 0.5 ? "pos" : p.e.d < -0.5 ? "neg" : ""}">${eu(p.e.d)}</b><span class="rf-marge">marge ± ${Math.round(1.96 * p.e.se).toLocaleString("fr-FR")} €</span></span>` : "="}</td></tr>`;
+  }).join("");
+  const tot = `<tr class="rf-tot"><td>Total</td><td data-label=""></td><td data-label="" class="rf-chg"></td>
+      <td data-label="Tes réglages"><span><strong class="${P.reduce((a, p) => a + p.T.net, 0) >= 0 ? "pos" : "neg"}">${eu(P.reduce((a, p) => a + p.T.net, 0))}</strong></span></td>
+      <td data-label="Avec la recherche"><span><strong class="${P.reduce((a, p) => a + (p.FT || p.T).net, 0) >= 0 ? "pos" : "neg"}">${eu(P.reduce((a, p) => a + (p.FT || p.T).net, 0))}</strong></span></td>
+      <td data-label="Écart"><span><b class="rf-ap ${d > 0.5 ? "pos" : d < -0.5 ? "neg" : ""}">${eu(d)}</b><span class="rf-marge">marge ± ${marge} €</span></span></td></tr>`;
+  // Changements qui reviennent d'un mois à l'autre
+  const cpt = new Map();
+  P.forEach(p => new Set(p.etapes.map(e => `${e.quoi} → ${e.vers}`)).forEach(k => cpt.set(k, (cpt.get(k) || 0) + 1)));
+  const rec = [...cpt.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
+  const recTxt = !nChg ? "" : rec.length
+    ? `Choisis plusieurs fois : ${rec.map(([k, n]) => `<strong>${k}</strong> (${n} mois sur ${P.length})`).join(" ; ")}. Un changement qui revient est moins suspect qu'un choix d'un seul mois, mais les mois d'apprentissage se recoupent : ce n'est pas une preuve.`
+    : `Aucun changement n'est choisi deux fois : d'un mois à l'autre, la recherche ne retient pas la même chose. C'est le signe qu'elle suit le hasard de chaque période.`;
+  const perime = M.sig !== rfSignature();
+  z.hidden = false;
+  z.innerHTML = `<h3 class="rf-h">La recherche, mois par mois</h3>
+    <p class="muted rf-sous">Pour chaque mois, la recherche choisit ses réglages sur les seuls mois d'avant (${RF_OBJ_NOM[M.obj]}, au moins ${Math.round(M.frac * 100)} % des paris, ${M.max} changement${M.max > 1 ? "s" : ""} au plus), puis on regarde ce qu'ils rapportent ce mois-là. Il faut au moins 100 paris avant un mois pour qu'il soit joué.</p>
+    ${perime ? `<div class="rf-banniere"><span><strong>Tes réglages ont changé</strong> depuis ce test : relance-le.</span></div>` : ""}
+    <div class="verdict-box ${cls}">${txt}</div>
+    <table class="cal-table rf-table rf-mm-t"><thead><tr><th>Mois joué</th><th title="Les mois sur lesquels la recherche a choisi, depuis le premier pari">Appris sur</th><th>Changements choisis</th><th>Tes réglages</th><th title="Ce mois-là, avec les réglages choisis par la recherche">Avec la recherche</th><th>Écart</th></tr></thead><tbody>${lignes}${tot}</tbody></table>
+    ${recTxt ? `<p class="rf-recur">${recTxt}</p>` : ""}`;
+}
+// ---------- Paris derrière une piste (12/12/2026)
+const rfPariTxt = r => r.categorie === "Score exact" ? "score " + r.colonne
+  : r.categorie === "Vainqueur du match" ? (RESULT_LABEL[r.colonne] || r.colonne) : rfNomCat(r.categorie) + " " + r.colonne;
+const rfCleP = r => betKey(r) + "|" + r.categorie;
+function rfDiffParis(delta, depuis, base) {
+  base = base || btFiltered();
+  let v;
+  BT_SURCHARGE = delta;
+  try { v = btFiltered(); } finally { BT_SURCHARGE = null; }
+  if (depuis) { base = base.filter(r => r.date >= depuis); v = v.filter(r => r.date >= depuis); }
+  const kb = new Set(base.map(rfCleP)), kv = new Set(v.map(rfCleP));
+  return {plus: v.filter(r => !kb.has(rfCleP(r))), moins: base.filter(r => !kv.has(rfCleP(r)))};
+}
+const rfGainP = r => r.profit * btStakeFor(r);
+function rfDetailHtml(delta, o) {
+  let D;
+  try { D = rfDiffParis(delta, o.depuis); } catch (e) { return `<p class="muted">Impossible de rejouer cette piste avec tes réglages actuels.</p>`; }
+  const som = L => L.reduce((a, r) => a + rfGainP(r), 0), N = 30;
+  const liste = (L, titre, verbe) => {
+    const tri = L.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0), t = som(L);
+    return `<div><p class="rf-det-t">${titre} · ${L.length ? `${L.length} pari${L.length > 1 ? "s" : ""} <span class="muted">· ${verbe}</span> <b class="rf-ap ${t > 0.5 ? "pos" : t < -0.5 ? "neg" : ""}">${blEurEntier(t)}</b>` : "aucun pari"}</p>
+      ${L.length ? `<ul class="rf-paris">${tri.slice(0, N).map(r => `<li class="${o.coupe && r.date >= o.coupe ? "t" : ""}"><span class="d">${rfDateFr(r.date)}</span><span class="m">${rfEsc(r.match)}<small>${rfEsc(rfPariTxt(r))} · cote ${r.cote.toFixed(2).replace(".", ",")}${r.score_reel ? ` · fini ${rfEsc(r.score_reel)}` : ""}</small></span><span class="g ${rfGainP(r) >= 0 ? "pos" : "neg"}">${blEurEntier(rfGainP(r))}</span></li>`).join("")}</ul>${L.length > N ? `<p class="muted rf-det-plus">… et ${L.length - N} autres.</p>` : ""}` : ""}</div>`;
+  };
+  const effet = som(D.plus) - som(D.moins);
+  const dejaObs = RF_OBS.some(x => JSON.stringify(x.delta) === JSON.stringify(delta));
+  const boutons = o.idx != null
+    ? `<button type="button" class="btn" data-rf-essai="${o.idx}">Essayer cette piste seule</button>
+       <button type="button" class="btn" data-rf-obs-add="${o.idx}"${dejaObs ? " disabled" : ""}>${dejaObs ? "Déjà en observation" : "Mettre en observation"}</button>`
+    : `<button type="button" class="btn" data-rf-essai-obs="${o.obs}">Essayer cette piste seule</button>`;
+  return `<div class="rf-det-in">${liste(D.plus, "Ajoutés", "ils rapportent")}${liste(D.moins, "Retirés", "ils rapportaient")}
+    <div class="rf-det-pied"><span>Effet de la piste${o.depuis ? ` depuis le ${rfDateFr(o.depuis)}` : ""} : <strong class="${effet > 0.5 ? "pos" : effet < -0.5 ? "neg" : ""}">${blEurEntier(effet)}</strong>${o.coupe ? ' <span class="muted">· trait violet : période de test</span>' : ""}</span>${boutons}</div></div>`;
+}
+function rfBasculerDetail(btn, html) {
+  const tr = btn.closest("tr"), suiv = tr.nextElementSibling;
+  if (suiv && suiv.classList.contains("rf-det")) { suiv.remove(); btn.setAttribute("aria-expanded", "false"); btn.textContent = "Voir les paris"; return; }
+  const d = document.createElement("tr");
+  d.className = "rf-det";
+  d.innerHTML = `<td colspan="${tr.children.length}">${html()}</td>`;
+  tr.after(d);
+  btn.setAttribute("aria-expanded", "true"); btn.textContent = "Masquer les paris";
+}
+// ---------- Pistes en observation (12/12/2026) : seuls les matchs joués après l'ajout comptent.
+let RF_OBS = (() => { try { const L = JSON.parse(localStorage.getItem("ww_rf_obs") || "[]"); return Array.isArray(L) ? L.filter(x => x && x.delta && x.depuis) : []; } catch (e) { return []; } })();
+const rfObsSauver = () => { try { localStorage.setItem("ww_rf_obs", JSON.stringify(RF_OBS)); } catch (e) { /* rien */ } };
+const rfDemain = () => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+function rfObsAjouter(p) {
+  const js = JSON.stringify(p.delta);
+  if (RF_OBS.some(x => JSON.stringify(x.delta) === js)) return;
+  RF_OBS.push({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), quoi: p.quoi, de: p.de, vers: p.vers, delta: p.delta, depuis: rfDemain()});
+  rfObsSauver();
+  rfObsAfficher();
+}
+function rfObsAfficher() {
+  const z = $("rfObs");
+  if (!z) return;
+  if (!RF_OBS.length) { z.hidden = true; z.innerHTML = ""; return; }
+  let rows;
+  try { rows = btFiltered(); } catch (e) { return; }
+  const lignes = RF_OBS.map(o => {
+    let D = null;
+    try { D = rfDiffParis(o.delta, o.depuis, rows); } catch (e) { D = null; }
+    const nApres = rows.filter(r => r.date >= o.depuis).length;
+    let cel = "—", badge = '<span class="cal-badge ok">—</span>', nTxt = "—";
+    if (D) {
+      const n = D.plus.length + D.moins.length;
+      const d = D.plus.reduce((a, r) => a + rfGainP(r), 0) - D.moins.reduce((a, r) => a + rfGainP(r), 0);
+      const se = Math.sqrt(D.plus.concat(D.moins).reduce((a, r) => { const m = btStakeFor(r); return a + m * m * Math.max(0, (r.cote || 1) - 1); }, 0));
+      nTxt = n ? `<span class="rf-dn">${D.plus.length ? "+" + D.plus.length : ""}${D.plus.length && D.moins.length ? " / " : ""}${D.moins.length ? "−" + D.moins.length : ""}</span>` : `<span class="rf-dn">=</span>`;
+      cel = n ? `<span><b class="rf-ap ${d > 0.5 ? "pos" : d < -0.5 ? "neg" : ""}">${blEurEntier(d)}</b><span class="rf-marge">marge du hasard ± ${Math.round(1.96 * se).toLocaleString("fr-FR")} €</span></span>` : "mêmes paris";
+      badge = !nApres ? '<span class="cal-badge ok">pas encore de match</span>'
+        : !n ? '<span class="cal-badge ok">mêmes paris que tes réglages</span>'
+        : n < 10 ? `<span class="cal-badge ok">trop tôt pour juger</span>`
+        : d > 1.96 * se ? '<span class="cal-badge pos">tient, au-delà du hasard</span>'
+        : d > 0.5 ? '<span class="cal-badge ok">tient pour l\'instant</span>' : '<span class="cal-badge neg">ne tient pas pour l\'instant</span>';
+    }
+    return `<tr>
+      <td class="rf-chg">${o.quoi}<small>${o.de} → <strong>${o.vers}</strong></small><button type="button" class="rf-lien rf-voir" data-rf-voir-obs="${o.id}" aria-expanded="false">Voir les paris</button></td>
+      <td data-label="Suivie depuis">${rfDateFr(o.depuis)} <small class="muted">· ${nApres} paris joués</small></td>
+      <td data-label="Paris changés">${nTxt}</td>
+      <td data-label="Apport depuis">${cel}</td>
+      <td data-label="Verdict">${badge}</td>
+      <td data-label=""><button type="button" class="rf-lien rf-obs-x" data-rf-obs-retirer="${o.id}">Retirer</button></td></tr>`;
+  }).join("");
+  z.hidden = false;
+  z.innerHTML = `<h3 class="rf-h">Pistes en observation</h3>
+    <p class="muted rf-sous">Ce que chaque piste rapporte de plus ou de moins que tes réglages actuels, sur les seuls matchs joués après son ajout. Ces matchs n'existaient pas quand tu l'as choisie : c'est le seul test qui ne peut pas tricher. Liste gardée dans ce navigateur (le PC et le téléphone ont chacun la leur).</p>
+    <table class="cal-table rf-table rf-pistes"><thead><tr><th>Piste</th><th>Suivie depuis</th><th title="Paris ajoutés / retirés depuis le début du suivi">Paris changés</th><th>Apport depuis</th><th>Verdict</th><th></th></tr></thead><tbody>${lignes}</tbody></table>`;
 }
 function rfAfficher() {
   const R = RF_RES;
@@ -14392,7 +14753,9 @@ function rfAfficher() {
   if (F) {
     const faibles = R.etapes.map((e, i) => e.ePrec.n && e.ePrec.d <= 0 ? i + 1 : 0).filter(Boolean);
     if (faibles.length && faibles.length < R.etapes.length)
-      txt += ` L'étape ${faibles.join(", ")} n'apporte rien en test : ${faibles.length > 1 ? "ces changements sont" : "ce changement est"} le plus suspect.`;
+      txt += faibles.length > 1
+        ? ` Les étapes ${faibles.slice(0, -1).join(", ")} et ${faibles[faibles.length - 1]} n'apportent rien en test : ce sont les changements les plus suspects.`
+        : ` L'étape ${faibles[0]} n'apporte rien en test : c'est le changement le plus suspect.`;
   }
   if (jugees >= 6 && tiennent / jugees >= 0.35 && tiennent / jugees <= 0.65)
     txt += ` <span class="muted">Sur les pistes prises une à une, à peu près une sur deux tient en test : c'est ce que donnerait le hasard.</span>`;
@@ -14418,11 +14781,13 @@ function rfAfficher() {
   // ---------- pistes une à une (12/12/2026 : apport en euros, paris en plus, mois par mois, vue « qui ajoutent des paris »)
   const vue = RF_VUE, T0 = R.toutes || [];
   document.querySelectorAll("#rfVue [data-rf-vue]").forEach(b => { const on = b.dataset.rfVue === vue; b.classList.toggle("is-active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
-  const ajout = T0.filter(x => x.dn > 0).sort((a, b) => (b.A.net + b.T.net) - (a.A.net + a.T.net));
+  const ajout = T0.filter(x => x.dn > 0 && !x.doublon).sort((a, b) => (b.A.net + b.T.net) - (a.A.net + a.T.net));
   if ($("rfVueNAj")) $("rfVueNAj").textContent = R.toutes ? ajout.length : "";
   const P = vue === "paris" ? ajout : R.pistes;
   const nTient = L => L.filter(p => p.e.n && p.e.d > 0).length;
-  const refTxt = `<span class="rf-ref-txt">Tes réglages : ${eu(B.A.net)} en apprentissage (${B.A.n} paris), ${eu(B.T.net)} en test (${B.T.n} paris).</span>`;
+  const nettoye = [R.nDoublons ? `${R.nDoublons} changement${R.nDoublons > 1 ? "s" : ""} au même effet qu'un autre ${R.nDoublons > 1 ? "sont regroupés" : "est regroupé"}` : "",
+    R.nSansEffet ? `${R.nSansEffet} ne change${R.nSansEffet > 1 ? "nt" : ""} aucun pari` : ""].filter(Boolean).join(" ; ");
+  const refTxt = `<span class="rf-ref-txt">Tes réglages : ${eu(B.A.net)} en apprentissage (${B.A.n} paris), ${eu(B.T.net)} en test (${B.T.n} paris).${nettoye ? ` ${nettoye.charAt(0).toUpperCase() + nettoye.slice(1)}.` : ""}</span>`;
   if (vue === "paris") {
     const plus = ajout.filter(x => x.A.net + x.T.net > B.A.net + B.T.net).length, t = nTient(ajout);
     $("rfPistesSous").innerHTML = !R.toutes ? "Relance la recherche pour voir cette vue."
@@ -14441,8 +14806,10 @@ function rfAfficher() {
     ? `<span title="${p.A.n} paris · ${eu(p.A.net)} · ROI ${pc(p.A.roi)}"><b class="rf-ap ${p.A.net - B.A.net > 0.5 ? "pos" : p.A.net - B.A.net < -0.5 ? "neg" : ""}">${eu(p.A.net - B.A.net)}</b></span>`
     : `<span><strong class="${p.A.roi >= 0 ? "pos" : "neg"}">${pc(p.A.roi)}</strong> · ${p.A.n} p</span>`;
   const cellN = p => `<span class="rf-dn" title="${p.A.n + p.T.n} paris sur toute la période, contre ${B.A.n + B.T.n} avec tes réglages">${p.dn > 0 ? "+" + p.dn : p.dn < 0 ? "−" + (-p.dn) : "="}</span>`;
+  const RELIEF = {plateau: ["plateau", "Les valeurs voisines de ce réglage rapportent aussi sur toute la période : le gain ne tient pas à une seule valeur."],
+    pic: ["pic isolé", "Les valeurs voisines de ce réglage rapportent moins que tes réglages : le gain tient à cette seule valeur, souvent un coup de chance."]};
   const ligneP = p => `<tr>
-      <td class="rf-chg">${p.quoi}<small>${p.de} → <strong>${p.vers}</strong></small></td>
+      <td class="rf-chg">${p.quoi}<small>${p.de} → <strong>${p.vers}</strong></small>${p.memes ? `<small class="rf-memes">même effet : ${p.memes.join(", ")}</small>` : ""}${p.relief ? `<span class="rf-relief ${p.relief}" title="${RELIEF[p.relief][1]}">${RELIEF[p.relief][0]}</span>` : ""}${p.i != null ? `<button type="button" class="rf-lien rf-voir" data-rf-voir="${p.i}" aria-expanded="false">Voir les paris</button>` : ""}</td>
       <td data-label="Paris">${p.dn != null ? cellN(p) : "—"}</td>
       <td data-label="Apprentissage">${cellA(p)}</td>
       <td data-label="Test">${p.e.n ? ecTxt(p.e) : "mêmes paris"}</td>
@@ -14531,8 +14898,21 @@ function rfAppliquer(S) {
       boites.forEach(b => { const on = S.__cats.includes(b.value); if (b.checked !== on) { b.checked = on; evts.push([b, ["change"]]); } });
       return;
     }
+    // Issues et scores pariés (12/12/2026) : tableau vide = aucune case cochée = pas de filtre.
+    if (id === "__issuesVm" || id === "__scoresEx") {
+      const boites = [...document.querySelectorAll(id === "__issuesVm" ? ".btIssueVmChk" : ".btScoreExChk")];
+      avant[id] = boites.filter(b => b.checked).map(b => b.value);
+      boites.forEach(b => { const on = S[id].includes(b.value); if (b.checked !== on) { b.checked = on; evts.push([b, ["change"]]); } });
+      return;
+    }
     const el = $(id);
     if (!el) return;
+    if (el.type === "checkbox") {                       // Sélections nationales (12/12/2026)
+      avant[id] = el.checked ? "1" : "0";
+      const on = String(S[id]) === "1";
+      if (el.checked !== on) { el.checked = on; evts.push([el, ["change"]]); }
+      return;
+    }
     avant[id] = el.value;
     if (String(el.value) === String(S[id])) return;
     el.value = String(S[id]);
@@ -14553,6 +14933,47 @@ function rfAppliquer(S) {
     renderRecherche(true);
   });
   $("rfLancer").addEventListener("click", rfLancer);
+  if ($("rfMmLancer")) $("rfMmLancer").addEventListener("click", rfMmLancer);
+  // Détail des paris, essai d'une piste seule, observation (12/12/2026)
+  p.addEventListener("click", e => {
+    const t = e.target.closest("[data-rf-voir],[data-rf-voir-obs],[data-rf-essai],[data-rf-essai-obs],[data-rf-obs-add],[data-rf-obs-retirer]");
+    if (!t) return;
+    const etat = $("rfEtat"), essayer = delta => {
+      if (RF_AVANT !== null) { etat.textContent = "Un essai est déjà en cours : reviens d'abord à tes réglages."; return; }
+      RF_AVANT = rfAppliquer(delta);
+      rfBanniere();
+      etat.textContent = "Essai en cours : toute la page affiche les paris avec cette piste.";
+    };
+    const obs = id => RF_OBS.find(x => x.id === id);
+    if (t.dataset.rfVoir != null && RF_RES && RF_RES.toutes) {
+      const x = RF_RES.toutes[+t.dataset.rfVoir];
+      if (x) rfBasculerDetail(t, () => rfDetailHtml(x.delta, {coupe: RF_RES.coupe, idx: x.i}));
+    } else if (t.dataset.rfVoirObs != null) {
+      const o = obs(t.dataset.rfVoirObs);
+      if (o) rfBasculerDetail(t, () => rfDetailHtml(o.delta, {depuis: o.depuis, obs: o.id}));
+    } else if (t.dataset.rfEssai != null && RF_RES && RF_RES.toutes) {
+      const x = RF_RES.toutes[+t.dataset.rfEssai];
+      if (x) essayer(x.delta);
+    } else if (t.dataset.rfEssaiObs != null) {
+      const o = obs(t.dataset.rfEssaiObs);
+      if (o) essayer(o.delta);
+    } else if (t.dataset.rfObsAdd != null && RF_RES && RF_RES.toutes) {
+      const x = RF_RES.toutes[+t.dataset.rfObsAdd];
+      if (!x) return;
+      rfObsAjouter(x);
+      t.disabled = true; t.textContent = "En observation";
+      etat.textContent = `Piste en observation à partir du ${rfDateFr(rfDemain())} : elle apparaît en haut de la page.`;
+    } else if (t.dataset.rfObsRetirer != null) {
+      if (t.dataset.sur !== "1") {                // deux clics pour retirer : la date de départ serait perdue
+        t.dataset.sur = "1"; t.textContent = "Retirer ?";
+        setTimeout(() => { if (t.isConnected) { t.dataset.sur = ""; t.textContent = "Retirer"; } }, 3000);
+        return;
+      }
+      RF_OBS = RF_OBS.filter(x => x.id !== t.dataset.rfObsRetirer);
+      rfObsSauver();
+      rfObsAfficher();
+    }
+  });
   const zv = $("rfVars");
   zv.addEventListener("change", e => {
     const b = e.target;
