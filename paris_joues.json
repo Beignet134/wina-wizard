@@ -1026,14 +1026,14 @@
   "maj": 1797687845561
  },
  "2026-12-19|Ironi Tiberias - Ironi Kiryat Shmona|2 - 0": {
-  "cote": 13.5,
+  "cote": 12.5,
   "cote_confirmee": false,
-  "site": "unibet",
-  "cote_capturee": 13.5,
+  "site": "winamax",
+  "cote_capturee": 12.5,
   "ts": "2026-12-19T14:44:05",
   "kickoff": "2026-12-19T17:00:00",
   "capture_iso": "2026-12-19T10:34:14.364586",
   "mise": 10,
-  "maj": 1797687845866
+  "maj": 1797687849089
  }
 }
