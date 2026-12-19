@@ -1015,14 +1015,14 @@
   "maj": 1797157944420
  },
  "2026-12-19|Debreceni VSC - Paksi|0 - 1": {
-  "cote": 18,
+  "cote": 16,
   "cote_confirmee": false,
-  "site": "unibet",
-  "cote_capturee": 18,
+  "site": "winamax",
+  "cote_capturee": 16,
   "ts": "2026-12-19T14:43:39",
   "kickoff": "2026-12-19T16:00:00",
   "capture_iso": "2026-12-19T10:34:14.364586",
   "mise": 10,
-  "maj": 1797687819672
+  "maj": 1797687823518
  }
 }
