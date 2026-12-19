@@ -1035,5 +1035,16 @@
   "capture_iso": "2026-12-19T10:34:14.364586",
   "mise": 5,
   "maj": 1797687864226
+ },
+ "2026-12-19|Osasuna - Villarreal|0 - 0": {
+  "cote": 12.5,
+  "cote_confirmee": false,
+  "site": "unibet",
+  "cote_capturee": 12.5,
+  "ts": "2026-12-19T14:44:59",
+  "kickoff": "2026-12-19T18:30:00",
+  "capture_iso": "2026-12-19T10:34:14.364586",
+  "mise": 10,
+  "maj": 1797687899810
  }
 }
