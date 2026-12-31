@@ -1686,6 +1686,60 @@ th.conf-th { letter-spacing: 0; }
 .ci-crit-bloc strong { color: var(--ink); font-weight: 600; font-size: .82rem; }
 .ci-crit-bloc ul { margin: .25rem 0 0; padding-left: 1.1rem; color: var(--ink-dim); }
 .ci-crit-bloc li { margin: .12rem 0; }
+/* Fiche « Pourquoi ce pari ? » (31/12/2026) */
+.pq-ouvrir { align-self: flex-start; margin-top: .55rem; padding: .35rem 0; min-height: 32px; background: none; border: 0; color: var(--violet); font: 500 .82rem/1.3 var(--font-body); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); cursor: pointer; }
+.pq-ouvrir:hover { text-decoration-color: currentColor; }
+html.pq-ouverte { overflow: hidden; }
+.pq-fiche { width: min(760px, calc(100vw - 2rem)); max-width: none; max-height: min(88vh, 900px); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-2); color: var(--ink-dim); overflow: hidden; }
+.page.active > dialog.pq-fiche, dialog.pq-fiche { animation: none; opacity: 1; transform: none; }
+.pq-fiche[open] { display: flex; flex-direction: column; }
+.pq-fiche::backdrop { background: rgba(3, 8, 16, .72); }
+.pq-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1rem 1.25rem .8rem; border-bottom: 1px solid var(--line); }
+.pq-tete h2 { margin: 0; font-size: 1.15rem; color: var(--ink); text-wrap: balance; }
+.pq-tete p { margin: .2rem 0 0; font-size: .84rem; }
+#pqFermer { flex: none; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--ink-dim); font-size: 1rem; cursor: pointer; }
+#pqFermer:hover { color: var(--ink); }
+.pq-corps { overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.25rem 1.4rem; font-size: .86rem; line-height: 1.5; }
+.pq-corps section { margin-top: 1.5rem; }
+.pq-corps h3 { margin: 0 0 .5rem; font-size: .98rem; color: var(--ink); }
+.pq-corps p { margin: 0 0 .5rem; max-width: 68ch; }
+.pq-corps p strong { color: var(--ink); }
+.pq-corps strong.pos, .pq-corps .pos { color: var(--up); }
+.pq-corps strong.neg, .pq-corps .neg { color: #fb7185; }
+.pq-bref { font-size: .95rem; }
+.pq-equipes { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem 1.5rem; }
+.pq-equipe > strong { display: block; color: var(--ink); }
+.pq-equipe .muted { font-size: .78rem; }
+.pq-equipe ul { margin: .3rem 0 0; padding-left: 1.05rem; }
+.pq-grille-zone { width: fit-content; max-width: 100%; }
+.pq-axe-h { font-size: .76rem; color: var(--ink-faint); padding: 0 0 .3rem 2rem; }
+.pq-axe-v { font-size: .76rem; color: var(--ink-faint); padding-top: .4rem; }
+.pq-grille { border-collapse: separate; border-spacing: 3px; font-variant-numeric: tabular-nums; }
+.pq-grille th { width: 1.7rem; font-size: .78rem; font-weight: 600; color: var(--ink-faint); text-align: center; }
+.pq-grille td { width: 3.6rem; height: 2.1rem; text-align: center; font-size: .8rem; color: var(--ink); border-radius: 5px; background: color-mix(in srgb, var(--violet) var(--q), var(--bg-3)); }
+.pq-grille td.gagne { outline: 2px solid var(--gold); outline-offset: -2px; font-weight: 700; }
+.pq-barres { display: grid; gap: .5rem; margin-bottom: .6rem; }
+.pq-barre { display: grid; grid-template-columns: 11.5rem 1fr 3.8rem; align-items: center; gap: .7rem; }
+.pq-barre strong { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pq-b-piste { position: relative; height: 14px; border-radius: 4px; background: var(--bg-3); }
+.pq-b-piste i { display: block; height: 100%; border-radius: 4px; background: var(--ink-faint); }
+.pq-barre.mod .pq-b-piste i { background: var(--violet); }
+.pq-b-piste b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--gold); }
+.pq-trait { display: inline-block; width: 2px; height: .9em; margin-right: .3rem; vertical-align: -.1em; background: var(--gold); }
+.pq-corps tr.moi td { color: var(--ink); font-weight: 600; }
+.pq-sem td:first-child .muted { display: block; font-size: .74rem; font-weight: 400; }
+.pq-passes { list-style: none; margin: .7rem 0; padding: 0; display: grid; gap: .25rem; font-size: .82rem; }
+@media (max-width: 640px) {
+  .pq-ouvrir { min-height: 44px; }
+  .pq-fiche { width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 14px 14px 0 0; border-width: 1px 0 0; }
+  #pqFermer { width: 44px; height: 44px; }
+  .pq-equipes { grid-template-columns: 1fr; }
+  .pq-grille-zone { width: 100%; }
+  .pq-grille { width: 100%; table-layout: fixed; }
+  .pq-grille td { width: auto; font-size: .74rem; }
+  .pq-barre { grid-template-columns: 1fr auto; gap: .2rem .7rem; }
+  .pq-b-piste { grid-column: 1 / -1; grid-row: 2; }
+}
 .ci-mises { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; margin: .5rem 0 .2rem; }
 .ci-mises label { display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; color: var(--ink-dim); text-transform: none; letter-spacing: 0; }
 .ci-mise-champ { display: flex; align-items: center; gap: .35rem; }
