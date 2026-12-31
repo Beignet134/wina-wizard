@@ -17,7 +17,7 @@ const VALUE_BETS = VALUE_BETS_COMPLET.some(ligneOptionnelle)
 // (« tous matchs », correction saisonnière, absences) : absent du site tant
 // que cette lecture n'est pas choisie.
 function ligneOptionnelle(r) {
-  return !!(r.seul_tm || r.seul_sa || r.seul_ab || r.seul_dc || r.seul_rho);
+  return !!(r.seul_tm || r.seul_sa || r.seul_ab || r.seul_dc || r.seul_rho || r.seul_shin);
 }
 const MIN_BETS = WIZARD_DATA.config.min_bets_for_verdict;
 const OOS_MIN = WIZARD_DATA.config.oos_min_test;
@@ -847,7 +847,7 @@ const _CACHE_NOUV = new WeakMap();
 function separerNouvelles(rows) {
   if (!_CACHE_NOUV.has(rows)) {
     const avant = [], nouv = [];
-    rows.forEach(r => ((r.seul_dc || r.seul_rho) ? nouv : avant).push(r));
+    rows.forEach(r => ((r.seul_dc || r.seul_rho || r.seul_shin) ? nouv : avant).push(r));
     _CACHE_NOUV.set(rows, nouv.length ? [avant, nouv] : [rows, nouv]);
   }
   return _CACHE_NOUV.get(rows);
@@ -855,22 +855,86 @@ function separerNouvelles(rows) {
 // Mémorisée (même raison que lectureModele) : un même tableau pour les mêmes
 // réglages, ce qui permet aussi à lectureModele de réutiliser son résultat.
 const _CACHE_LIGNES = new WeakMap();
-function lignesLecture(complet, base, forcesTm, saison, absences = false, rho = false) {
+function lignesLecture(complet, base, forcesTm, saison, absences = false, rho = false, shin = false) {
   let memo = _CACHE_LIGNES.get(complet);
   if (!memo) { memo = new Map(); _CACHE_LIGNES.set(complet, memo); }
-  const cle = [forcesTm, saison, absences, rho].join("|");
+  const cle = [forcesTm, saison, absences, rho, shin].join("|");
   let res = memo.get(cle);
-  if (!res) { res = _lignesLecture(complet, base, forcesTm, saison, absences, rho); memo.set(cle, res); }
+  if (!res) { res = _lignesLecture(complet, base, forcesTm, saison, absences, rho, shin); memo.set(cle, res); }
   return res;
 }
-function _lignesLecture(complet, base, forcesTm, saison, absences, rho) {
+function _lignesLecture(complet, base, forcesTm, saison, absences, rho, shin = false) {
   const [avant, nouvelles] = separerNouvelles(complet);
   const vue = forcesTm === "dc" ? "dc" : (forcesTm ? "tm" : "act");
   const bit = vue === "dc" ? 64 : (vue === "tm" ? 32 : 16);
-  const ajout = nouvelles.filter(r => (vue === "dc" && r.seul_dc) || (rho && (r.q_rho & bit)));
+  // seul_shin (31/12/2026) : paris que seul le dévigage de Shin retient (q_shin, mêmes bits).
+  const ajout = nouvelles.filter(r => (vue === "dc" && r.seul_dc) || (rho && (r.q_rho & bit))
+                                      || (shin && r.seul_shin && (r.q_shin & bit)));
   let rows = vue === "dc" ? avant : lignesLectureAvant(avant, base, forcesTm, saison, absences);
   if (ajout.length) rows = rows.concat(ajout);
+  // Dévigage de Shin : probabilité du marché remplacée AVANT toute lecture
+  // (versLectureDc, forces, saison, absences, ρ… la relisent par pMarche).
+  if (shin) rows = versDevigShin(rows);
   return vue === "dc" ? versLectureDc(rows) : rows;
+}
+
+// ---------------------------------------------------------------------------
+// DÉVIGAGE DE SHIN (réglage « Dévigage », option ajoutée le 31/12/2026)
+// ---------------------------------------------------------------------------
+// Python joint à chaque pari r.pds, la probabilité du marché selon la méthode de
+// Shin (le bookmaker charge davantage les outsiders), en plus du dévigage
+// proportionnel d'origine. Ici, la probabilité du marché (p_implied_devig) et
+// les edges dévigués prennent cette valeur ; l'espérance ne change pas. Au
+// « moment du pari », même rapport Shin ÷ proportionnelle qu'au dernier relevé.
+let _SHIN_DISPO = null;
+function shinDispo() {
+  if (_SHIN_DISPO === null) {
+    const a = WIZARD_DATA.dc_backtest || [], b = WIZARD_DATA.value_bets || [];
+    _SHIN_DISPO = a.some(r => r.pds != null) || b.some(r => r.pds != null);
+  }
+  return _SHIN_DISPO;
+}
+function devigShinActif(prefixe) {
+  const s = $(prefixe + "DevigMeth");
+  return !!(s && s.value === "shin" && shinDispo());
+}
+function versDevigShinLigne(r) {
+  if (!r || r.pds == null || r.devig_shin) return r;
+  const pdProp = pMarche(r);
+  if (pdProp == null || !(pdProp > 0)) return r;
+  const pdRef = r.pd_dernier != null && r.pd_dernier > 0 ? r.pd_dernier : pdProp;
+  const ps = Math.min(0.999, r.pds * pdProp / pdRef);
+  const o = Object.assign({}, r, {p_implied_devig: ps, p_devig_prop: pdProp, devig_shin: true});
+  if (r.p_model != null) o.edge_devig = r.p_model - ps;
+  if (r.p_model_xg != null) o.edge_devig_xg = r.p_model_xg - ps;
+  if (r.p_model_nb != null) o.edge_devig_nb = r.p_model_nb - ps;
+  return o;
+}
+const _CACHE_SHIN = new WeakMap();
+function versDevigShin(rows) {
+  let res = _CACHE_SHIN.get(rows);
+  if (!res) { res = rows.map(versDevigShinLigne); _CACHE_SHIN.set(rows, res); }
+  return res;
+}
+function majDevigMethNote(prefixe) {
+  const sel = $(prefixe + "DevigMeth");
+  const note = $(prefixe + "DevigMethNote");
+  if (!sel) return;
+  if (!shinDispo()) {
+    sel.value = "prop";
+    sel.disabled = true;
+    sel.title = "Le dévigage de Shin n'est pas encore dans les données (relancez wina_wizard.py une fois, avec DEVIG_SHIN_ACTIF = True).";
+    if (note) note.style.display = "none";
+    return;
+  }
+  sel.disabled = false;
+  if (!note) return;
+  if (sel.value !== "shin") { note.style.display = "none"; return; }
+  note.style.display = "";
+  note.innerHTML = `<strong>Dévigage de Shin</strong> (test) — la marge du bookmaker est retirée en `
+    + `chargeant davantage les outsiders : la probabilité du marché monte sur les issues probables `
+    + `(favoris, petits scores) et baisse sur les cotes longues, d'où des edges dévigués différents. `
+    + `Les paris que seul ce dévigage retient s'ajoutent ; l'espérance ne change pas.`;
 }
 function lignesLectureAvant(complet, base, forcesTm, saison, absences = false) {
   if (!absences) {
@@ -1581,7 +1645,7 @@ function momentLignes(rows, h) {
     const o = {...r, cote: c, p_implied: 1 / c, p_implied_devig: pm,
                variation_proba: v, n_captures: n,
                raccourcit: r.cote_ouverture != null ? c < r.cote_ouverture : v > 0,
-               moment_h: h, heures_avant: hAv, cote_dernier_releve: r.cote,
+               moment_h: h, heures_avant: hAv, cote_dernier_releve: r.cote, pd_dernier: pMarche(r),
                profit: r.gagne ? c - 1 : -1};
     if (pm > 0) o.marge_marche = (1 / c) / pm - 1;
     if (r.garantie_sauve) o.profit_garantie = c - 1;
@@ -4834,7 +4898,8 @@ function renderUpcoming() {
   // Niveau de buts et défense corrigés (options) : combinables avec tout, voir
   // corrigerNiveau et corrigerDefense ; niveau = leur code ("", "n", "d", "nd").
   const niveau = niveauCode("u");
-  const entreeU = upcomingAvecCotesManuelles(lignesLecture(UPCOMING_COMPLET, UPCOMING, forcesTm, saison, absences, rho));
+  const entreeU = upcomingAvecCotesManuelles(lignesLecture(UPCOMING_COMPLET, UPCOMING, forcesTm, saison, absences, rho,
+                                                            devigShinActif("u")));
   let source = lectureModele(entreeU, forcesTm, calibActif, nbActif, modeXg, saison, absences, rho, niveau);
   // Accord des lectures (option) : l'autre lecture sur les mêmes lignes (cotes
   // saisies comprises), voir echecAccord et controlesCote.
@@ -4842,6 +4907,7 @@ function renderUpcoming() {
   const autresU = accordU ? lectureAutre(entreeU, forcesTm, calibActif, nbActif, modeXg, saison, absences, rho, niveau) : null;
   majForcesNote("u");
   majRhoNote("u");
+  majDevigMethNote("u");
   majNiveauNote("u");
   majDefenseNote("u");
   majAccordNote("u");
@@ -5391,7 +5457,8 @@ function renderUpcoming() {
     const miseKelly = (strategieMise !== "fixe" && !horsF)
       ? miseConseillee(v, "uMise2", stake, bankrollRef) : null;
     const key = betKey(v);
-    const v0 = UPCOMING_PAR_CLE.get(key) || v;        // ligne telle que capturée
+    // Ligne telle que capturée (avec le dévigage de Shin s'il est choisi).
+    const v0 = devigShinActif("u") ? versDevigShinLigne(UPCOMING_PAR_CLE.get(key) || v) : (UPCOMING_PAR_CLE.get(key) || v);
     // Avec « Un seul par match et par catégorie », la carte affichée est la
     // meilleure espérance de son groupe : elle ne l'est plus si sa cote baisse
     // sous celle d'un concurrent. On en tient compte dans la plage annoncée.
@@ -5817,7 +5884,7 @@ function attachPredTooltips() {
     el.addEventListener("mouseleave", () => { tip.hidden = true; });
   });
 }
-["uStake","uSort","uDevig","uAlpha","uForces","uSaison","uAbs","uRho","uNiveau","uDefense","uAccord","uPred","uEnrichi","uLoi","uDedup","uDedupPrio","uCalib","uMise2","uExclSel","uHistMin"].forEach(id => {
+["uStake","uSort","uDevig","uAlpha","uForces","uSaison","uAbs","uRho","uNiveau","uDefense","uAccord","uPred","uEnrichi","uLoi","uDedup","uDedupPrio","uCalib","uMise2","uExclSel","uHistMin","uDevigMeth"].forEach(id => {
   const el=$(id); if (!el) return; el.addEventListener("input", renderUpcoming); el.addEventListener("change", renderUpcoming);
 });
 // Filtres « entre bookmakers » : le rendu relit les contrôles ; l'infobulle ouverte (calculée sur l'ancien état) est fermée.
@@ -6536,7 +6603,7 @@ function cablerMenusDeroulants() {
 cablerMenusDeroulants();
 
 [["btDevig","uDevig"], ["btAlpha","uAlpha"], ["btForces","uForces"], ["btSaison","uSaison"], ["btAbs","uAbs"],
- ["btRho","uRho"], ["btNiveau","uNiveau"], ["btDefense","uDefense"], ["btAccord","uAccord"],
+ ["btRho","uRho"], ["btDevigMeth","uDevigMeth"], ["btNiveau","uNiveau"], ["btDefense","uDefense"], ["btAccord","uAccord"],
  ["btPred","uPred"], ["btEnrichi","uEnrichi"], ["btLoi","uLoi"],
  ["btDedup","uDedup"], ["btDedupPrio","uDedupPrio"],
  ["btCalib","uCalib"], ["btMise","uMise2"]].forEach(([a,b]) => lierFiltres(a,b));
@@ -8032,15 +8099,17 @@ function btFiltrerWinamax(opts) {
   const niveau = niveauCode("bt");
   // Moment du pari (option) : paris rejoués au relevé de ce moment-là, voir momentLignes.
   const moment = momentPari();
+  // Dévigage de Shin (option) : voir versDevigShin.
+  const shinBt = devigShinActif("bt");
   const entreeBt = lignesLecture(momentLignes(BT_ROWS_COMPLET, moment), momentLignes(BT_ROWS, moment),
-                                 forcesTm, saison, absences, rho);
+                                 forcesTm, saison, absences, rho, shinBt);
   let source = lectureModele(entreeBt, forcesTm, calibActif, nbActif, modeXg, saison, absences, rho, niveau);
   // Accord des lectures (option) : l'autre lecture sur les mêmes lignes, voir
   // echecAccord. Gardée en cache tant que les réglages du modèle ne bougent pas
   // (btFiltered est appelée plusieurs fois par rendu).
   let autresBt = null;
   if (accordActif("bt") && !opts.referenceComplete) {
-    const sig = [forcesTm, calibActif, nbActif, modeXg, saison, absences, rho, niveau, moment].join("|");
+    const sig = [forcesTm, calibActif, nbActif, modeXg, saison, absences, rho, niveau, moment, shinBt].join("|");
     if (!_CACHE_ACCORD_BT || _CACHE_ACCORD_BT.sig !== sig) {
       _CACHE_ACCORD_BT = {sig, m: lectureAutre(entreeBt, forcesTm, calibActif, nbActif, modeXg, saison, absences, rho, niveau)};
     }
@@ -8244,7 +8313,7 @@ function btFiltrerWinamax(opts) {
 // relance que si un filtre réellement utilisé par « Paris à venir » bouge.
 function verdictsFiltresAvenir() {
   const ids = [
-    "uDevig", "uAlpha", "uForces", "uSaison", "uAbs", "uRho", "uNiveau", "uDefense", "uAccord", "uPred", "uEnrichi", "uLoi", "uDedup", "uDedupPrio", "uCalib",
+    "uDevig", "uAlpha", "uForces", "uSaison", "uAbs", "uRho", "uNiveau", "uDefense", "uAccord", "uPred", "uEnrichi", "uLoi", "uDedup", "uDedupPrio", "uDevigMeth", "uCalib",
     "uExclSel", "uHistMin", ...VX_DEFS.map(d => "uVx" + d.id),
     "uCoteMin", "uCoteMax", "uCoteMinNum", "uCoteMaxNum",
     "uMvtMin", "uMvtMax", "uMvtMinNum", "uMvtMaxNum",
@@ -8486,6 +8555,7 @@ function btFiltresGroupes() {
   if (saisonActive("bt")) add(...M, "Correction saisonnière", "oui", {test: true});
   if (absencesActive("bt")) add(...M, "Absences", "oui", {test: true, title: "Chaque point d'importance des absents connus affaiblit son équipe"});
   if (niveauActif("bt")) add(...M, "Niveau de buts", "corrigé", {test: true, title: "Buts attendus × buts réels ÷ prévus des 42 jours précédents"});
+  if (devigShinActif("bt")) add(...M, "Dévigage", "Shin", {test: true, title: "Marge retirée en chargeant davantage les outsiders (méthode de Shin)"});
   if (defenseActif("bt")) add(...M, "Défense", "corrigée", {test: true});
   if (accordActif("bt")) add(...M, "Accord des lectures", `avec ${nomAutreLecture(forcesTmActif("bt"))}`, {test: true});
   const al = $("btAlpha");
@@ -9601,6 +9671,7 @@ function renderBacktest() {
   majSaisonNote("bt");
   majAbsNote("bt");
   majRhoNote("bt");
+  majDevigMethNote("bt");
   majNiveauNote("bt");
   majDefenseNote("bt");
   majAccordNote("bt");
@@ -13360,6 +13431,8 @@ function renderBacktestRows() {
         ldc: r._dc ? 1 : undefined,
         // Option « Petits scores (ρ) : corrigé » active.
         rho: r.source_rho ? 1 : undefined,
+        // Option « Dévigage : Shin » active.
+        shin: r.devig_shin ? 1 : undefined,
         // Correction saisonnière : facteur appliqué aux buts attendus affichés.
         fs: r.source_saison ? r.saison_f : undefined,
         // Lecture « absences » : facteur sur les buts attendus du domicile
@@ -13537,6 +13610,7 @@ function exporterBacktestCsv() {
       pct(pTm), pct(edgeTm), pct(edgeDevigTm), pct(evTm),
       (r.source_dc ? "Dixon-Coles complet" : r.source_tm ? "Prix juste" : "Actuelle") + (r.source_saison ? " + saison" : "")
         + (r.source_rho ? " + ρ corrigé" : "")
+        + (r.devig_shin ? " + dévigage Shin" : "")
         + (r.source_niveau ? " + niveau de buts ×" + String(r.niveau_f.toFixed(3)).replace(".", ",") : "")
         + (r.source_abs ? " + absences" : "")
         + (accordActif("bt") ? " + accord des lectures" : ""),
@@ -13628,6 +13702,7 @@ function attachDcTooltips() {
         <div class="dc-tip-sep"></div>
         ${d.ft ? `<div class="dc-tip-row"><span>Forces affichées</span><strong class="pos">${d.ldc ? "Dixon-Coles complet" : "Prix juste"}</strong></div>` : ""}
         ${d.rho ? `<div class="dc-tip-row"><span>Petits scores</span><strong class="pos">ρ corrigé</strong></div>` : ""}
+        ${d.shin ? `<div class="dc-tip-row"><span>Dévigage</span><strong class="pos">Shin</strong></div>` : ""}
         ${d.fs ? `<div class="dc-tip-row"><span>Correction saisonnière</span><strong class="pos">buts attendus ×${String(d.fs).replace(".", ",")}</strong></div>` : ""}
         ${d.fa ? `<div class="dc-tip-row"><span>Absences</span><strong class="pos">domicile ×${d.fa.toLocaleString("fr-FR", {maximumFractionDigits: 3})} · extérieur ×${(1 / d.fa).toLocaleString("fr-FR", {maximumFractionDigits: 3})}</strong></div>` : ""}
         <div class="dc-tip-row"><span>Domicile · attaque</span><strong>${d.ad}</strong></div>
@@ -16727,7 +16802,7 @@ function observerLargeurHisto(C) {
 // Tous les filtres de la page rejouent le rendu complet : la déduplication
 // change les agrégats, donc KPI et graphiques doivent suivre, pas seulement
 // le tableau.
-["btFilter","btDedup","btDedupPrio","btDevig","btEnrichi","btLoi","btAlpha","btForces","btSaison","btAbs","btRho","btNiveau","btDefense","btAccord","btMoment","btPred","btCalib","btMise","btDateDebut","btDateFin","btExclSel","btHistMin","btCoteJouee","btCoteJoueePortee","btCoteJoueeManque"].forEach(id => {
+["btFilter","btDedup","btDedupPrio","btDevigMeth","btDevig","btEnrichi","btLoi","btAlpha","btForces","btSaison","btAbs","btRho","btNiveau","btDefense","btAccord","btMoment","btPred","btCalib","btMise","btDateDebut","btDateFin","btExclSel","btHistMin","btCoteJouee","btCoteJoueePortee","btCoteJoueeManque"].forEach(id => {
   const el = $(id);
   if (el) el.addEventListener("change", () => renderBacktest());
 });
@@ -21646,12 +21721,12 @@ const FX_ONGLETS = [
   {id: "sites", titre: "Autres sites"},
   {id: "exp", titre: "Expérimental", ids: ["VxConf", "VxLamTot", "VxLamEcart", "VxRepos", "VxTreve", "VxSaison", "VxNouveau", "VxForme"],
    intro: "Pistes à tester, toutes désactivées par défaut (29/11/2026). Elles s'essaient aussi dans DC rétrospectif v2 › Recherche de filtres et Robustesse des réglages. Les alertes téléphone ne les appliquent pas."},
-  {id: "modele", titre: "Modèle (avancé)", ids: ["Alpha", "Forces", "Defense", "Accord", "Abs", "Rho", "Niveau", "Saison", "Mise", "Mise2", "Devig", "Enrichi", "Loi", "Dedup", "Calib", "Pred"]},
+  {id: "modele", titre: "Modèle (avancé)", ids: ["Alpha", "Forces", "Defense", "Accord", "Abs", "Rho", "DevigMeth", "Niveau", "Saison", "Mise", "Mise2", "Devig", "Enrichi", "Loi", "Dedup", "Calib", "Pred"]},
 ];
 // Réglages partagés entre les deux pages (d'après les notes d'origine des panneaux).
 const FX_PARTAGES = ["Cat", "LigueMsel", "CoteMin", "MvtMin", "Alpha", "Mise", "Mise2"];
 const FX_PARTAGES_CAT = /^(Edge|EvPos|EvMax|FiltreQueue|EdgeDevigMax)_/;
-const FX_NOTES = {Enrichi: "Enrichi", Loi: "Loi", Forces: "Forces", Saison: "Saison", Abs: "Abs", Rho: "Rho", Niveau: "Niveau",
+const FX_NOTES = {Enrichi: "Enrichi", Loi: "Loi", Forces: "Forces", Saison: "Saison", Abs: "Abs", Rho: "Rho", DevigMeth: "DevigMeth", Niveau: "Niveau",
   Defense: "Defense", Accord: "Accord", Moment: "Moment", Mise: "Mise", Hist: "HistMin", Devig: "Devig"};
 const FX_ETAT = {};
 function fxEsc(t) { return String(t).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"})[c]); }
