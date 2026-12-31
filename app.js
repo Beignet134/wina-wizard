@@ -100,6 +100,39 @@ function idCat(base, cat) {
 // Surcharges temporaires de réglages (29/11/2026, page « Robustesse de tes réglages ») : {id: valeur}.
 // Pendant un calcul, btFiltered lit ces valeurs à la place de celles de la page, sans rien modifier à l'écran.
 let BT_SURCHARGE = null;
+// « Sur un même match » (31/12/2026). Avec « un seul pari par match », quel
+// pari garder quand un match en a plusieurs dans la même catégorie :
+// - "ev" (défaut) : la meilleure espérance, calculée sur la cote Winamax
+//   (comme toute la sélection, même quand la cote jouée est un autre site) ;
+// - "inchangee" : un pari dont la cote n'a pas bougé (mouvement mesuré et nul)
+//   passe devant un pari dont la cote a bougé, puis la meilleure espérance.
+//   Élargir le curseur de mouvement ne remplace alors jamais un pari à cote
+//   inchangée : les autres ne s'ajoutent que sur les matchs qui n'en ont pas.
+function dedupPrioInchangee(prefixe) {
+  const sur = prefixe === "bt" ? btSurcharge("btDedupPrio") : null;
+  const el = $(prefixe + "DedupPrio");
+  return (sur !== null ? sur : (el ? el.value : "ev")) === "inchangee";
+}
+function pariCoteInchangee(r) { return r.raccourcit != null && (r.variation_proba || 0) === 0; }
+// Espérance servant au choix : Winamax (ligne d'origine si la cote jouée a été
+// appliquée) ; sur « Paris à venir », celle de la cote affichée.
+function evChoixPari(r) { const o = r.orig || r; return o.ev_aff ?? o.ev; }
+// true si a doit être gardé plutôt que b.
+function pariPrefere(a, b, prio) {
+  if (prio) {
+    const ia = pariCoteInchangee(a), ib = pariCoteInchangee(b);
+    if (ia !== ib) return ia;
+  }
+  return evChoixPari(a) > evChoixPari(b);
+}
+function majDedupPrioNote(prefixe) {
+  const n = $(prefixe + "DedupPrioNote");
+  if (!n) return;
+  n.textContent = dedupPrioInchangee(prefixe)
+    ? "Un pari à cote inchangée passe devant un pari dont la cote a bougé. Si vous élargissez le curseur, vos paris à cote inchangée restent les mêmes ; les autres s'ajoutent seulement sur les matchs qui n'en ont pas."
+    : "Le pari à meilleure espérance l'emporte, même si sa cote a bougé.";
+}
+
 function btSurcharge(id) {
   return BT_SURCHARGE && Object.prototype.hasOwnProperty.call(BT_SURCHARGE, id) ? String(BT_SURCHARGE[id]) : null;
 }
@@ -5062,9 +5095,10 @@ function renderUpcoming() {
     (groupes[k] = groupes[k] || []).push(v);
   });
   const meilleurDuGroupe = {};   // clé de groupe -> pari à retenir
+  const prioInchangeeU = dedupPrioInchangee("u");   // « Sur un même match », voir pariPrefere
   Object.entries(groupes).forEach(([k, arr]) => {
     if (arr.length > 1) {
-      meilleurDuGroupe[k] = arr.reduce((a, b) => ((b.ev_aff ?? b.ev) > (a.ev_aff ?? a.ev) ? b : a));
+      meilleurDuGroupe[k] = arr.reduce((a, b) => (pariPrefere(b, a, prioInchangeeU) ? b : a));
     }
   });
   const dedupActif = $("uDedup") ? $("uDedup").value === "1" : false;
@@ -5078,7 +5112,9 @@ function renderUpcoming() {
       // disparaître sans explication.
       if (v.cote_manuelle != null) {
         const m = meilleurDuGroupe[k];
-        v.motifs_manuel = [`un autre pari de ce match a une meilleure espérance (${m.colonne} à ${m.cote.toFixed(2)}, ${fmtPct(m.ev_aff ?? m.ev)}) — réglage « Un seul par match et par catégorie »`];
+        v.motifs_manuel = [prioInchangeeU && pariCoteInchangee(m) && !pariCoteInchangee(v)
+          ? `un autre pari de ce match a une cote inchangée (${m.colonne} à ${m.cote.toFixed(2)}) — réglage « Garder d'abord la cote inchangée »`
+          : `un autre pari de ce match a une meilleure espérance (${m.colonne} à ${m.cote.toFixed(2)}, ${fmtPct(m.ev_aff ?? m.ev)}) — réglage « Un seul par match et par catégorie »`];
         return true;
       }
       return false;
@@ -5359,8 +5395,11 @@ function renderUpcoming() {
     // Avec « Un seul par match et par catégorie », la carte affichée est la
     // meilleure espérance de son groupe : elle ne l'est plus si sa cote baisse
     // sous celle d'un concurrent. On en tient compte dans la plage annoncée.
+    // Avec « Garder d'abord la cote inchangée », seuls les paris de même sorte
+    // (cote inchangée ou non) se disputent la place à l'espérance.
     const concurrents = dedupActif
-      ? (groupes[groupeKey] || []).filter(r => r.colonne !== v.colonne) : [];
+      ? (groupes[groupeKey] || []).filter(r => r.colonne !== v.colonne
+          && (!prioInchangeeU || pariCoteInchangee(r) === pariCoteInchangee(v))) : [];
     const evConcurrents = concurrents.length
       ? Math.max(...concurrents.map(r => r.ev_aff ?? r.ev)) : null;
     const plage = plageCotePour(v0, evConcurrents);
@@ -5778,7 +5817,7 @@ function attachPredTooltips() {
     el.addEventListener("mouseleave", () => { tip.hidden = true; });
   });
 }
-["uStake","uSort","uDevig","uAlpha","uForces","uSaison","uAbs","uRho","uNiveau","uDefense","uAccord","uPred","uEnrichi","uLoi","uDedup","uCalib","uMise2","uExclSel","uHistMin"].forEach(id => {
+["uStake","uSort","uDevig","uAlpha","uForces","uSaison","uAbs","uRho","uNiveau","uDefense","uAccord","uPred","uEnrichi","uLoi","uDedup","uDedupPrio","uCalib","uMise2","uExclSel","uHistMin"].forEach(id => {
   const el=$(id); if (!el) return; el.addEventListener("input", renderUpcoming); el.addEventListener("change", renderUpcoming);
 });
 // Filtres « entre bookmakers » : le rendu relit les contrôles ; l'infobulle ouverte (calculée sur l'ancien état) est fermée.
@@ -6499,8 +6538,14 @@ cablerMenusDeroulants();
 [["btDevig","uDevig"], ["btAlpha","uAlpha"], ["btForces","uForces"], ["btSaison","uSaison"], ["btAbs","uAbs"],
  ["btRho","uRho"], ["btNiveau","uNiveau"], ["btDefense","uDefense"], ["btAccord","uAccord"],
  ["btPred","uPred"], ["btEnrichi","uEnrichi"], ["btLoi","uLoi"],
- ["btDedup","uDedup"],
+ ["btDedup","uDedup"], ["btDedupPrio","uDedupPrio"],
  ["btCalib","uCalib"], ["btMise","uMise2"]].forEach(([a,b]) => lierFiltres(a,b));
+// Note sous « Sur un même match », sur les deux pages.
+["bt", "u"].forEach(p => {
+  const el = $(p + "DedupPrio");
+  if (el) el.addEventListener("change", () => { majDedupPrioNote("bt"); majDedupPrioNote("u"); });
+  majDedupPrioNote(p);
+});
 
 // Filtres « entre bookmakers » : mêmes réglages sur « Paris à venir » (u…) et « DC rétrospectif » (bt…).
 ["Ev", "Gain", "Rang", "Desac", "DesacSeuil", "Match", "MatchSeuil", "Ecart"].forEach(s => {
@@ -8182,10 +8227,12 @@ function btFiltrerWinamax(opts) {
     // le nombre de paris tout en concentrant le risque, ce qui rend le ROI
     // trompeur. On ne garde donc que le pari à meilleure espérance par
     // (match, catégorie) — exactement la règle appliquée aux recommandations.
+    // « Sur un même match » : voir pariPrefere.
+    const prio = dedupPrioInchangee("bt");
     const meilleur = {};
     rows.forEach(r => {
       const k = `${r.match}|${r.date}|${r.categorie}`;
-      if (!meilleur[k] || r.ev > meilleur[k].ev) meilleur[k] = r;
+      if (!meilleur[k] || pariPrefere(r, meilleur[k], prio)) meilleur[k] = r;
     });
     rows = Object.values(meilleur);
   }
@@ -8197,7 +8244,7 @@ function btFiltrerWinamax(opts) {
 // relance que si un filtre réellement utilisé par « Paris à venir » bouge.
 function verdictsFiltresAvenir() {
   const ids = [
-    "uDevig", "uAlpha", "uForces", "uSaison", "uAbs", "uRho", "uNiveau", "uDefense", "uAccord", "uPred", "uEnrichi", "uLoi", "uDedup", "uCalib",
+    "uDevig", "uAlpha", "uForces", "uSaison", "uAbs", "uRho", "uNiveau", "uDefense", "uAccord", "uPred", "uEnrichi", "uLoi", "uDedup", "uDedupPrio", "uCalib",
     "uExclSel", "uHistMin", ...VX_DEFS.map(d => "uVx" + d.id),
     "uCoteMin", "uCoteMax", "uCoteMinNum", "uCoteMaxNum",
     "uMvtMin", "uMvtMax", "uMvtMinNum", "uMvtMaxNum",
@@ -8400,6 +8447,8 @@ function btFiltresGroupes() {
     add(...C, "Mouvement", `${mv.lo <= MVT_SLIDER_MIN ? "sans minimum" : sg(mv.lo)} – ${mv.hi >= MVT_SLIDER_MAX ? "sans maximum" : sg(mv.hi)}`,
       {note: mv.lo === mv.hi && mv.lo === 0 ? "cote inchangée" : "", title: "Variation de probabilité implicite entre la première et la dernière cote relevées"});
   }
+  if (dedupPrioInchangee("bt")) add(...C, "Sur un même match", "cote inchangée d'abord",
+    {title: "Un pari à cote inchangée passe devant un pari dont la cote a bougé (réglage « Sur un même match »)"});
   if (momentPari()) add(...C, "Moment du pari", `≥ ${momentPari()} h avant le match`);
 
   document.querySelectorAll("#btCatFilterBlocks .cat-filter-block").forEach(block => {
@@ -10150,11 +10199,18 @@ function matrixDetailRowsMarkup(rows, metaForRow) {
   }).join("");
 }
 
+// Bouton de fin de liste (31/12/2026) : un clic charge la suite. Avant, seul
+// le défilement de la liste la chargeait ; or sur grand écran, les 8 premiers
+// paris tiennent en deux colonnes sans déborder : la liste ne défilait pas et
+// la suite ne venait jamais.
+function matrixDetailMoreMarkup(reste) {
+  return `<button type="button" class="tt-score-more">Afficher les paris suivants (${reste} restant${reste > 1 ? "s" : ""})</button>`;
+}
+
 function matrixDetailMarkup(c, title, summary, metaForRow, hint = "") {
   const tries = c.rows.slice().sort((a, b) => b.date.localeCompare(a.date));
   const initial = tries.slice(0, MATRIX_DETAIL_INITIAL);
-  const suite = tries.length > initial.length
-    ? `<div class="tt-score-more" role="status">↓ Faites défiler pour charger la suite</div>` : "";
+  const suite = tries.length > initial.length ? matrixDetailMoreMarkup(tries.length - initial.length) : "";
   return `
     <div class="tt-score-head"><span>${title}</span><span>${c.n} pari${c.n > 1 ? "s" : ""}</span></div>
     <div class="tt-score-agg">${summary}</div>
@@ -10177,20 +10233,42 @@ function initMatrixCellInspector({holderId, panelId, inspectorId, tooltipId, dat
     const list = tip.querySelector(".tt-score-list");
     if (!list || !rowMeta || c.rows.length <= MATRIX_DETAIL_INITIAL) return;
     const tries = c.rows.slice().sort((a, b) => b.date.localeCompare(a.date));
-    list.addEventListener("scroll", () => {
-      if (list.scrollHeight - list.scrollTop - list.clientHeight > 72) return;
+    const chargerSuite = (focusSuite) => {
       const start = Number(list.dataset.rendered || 0);
-      if (start >= tries.length) return;
+      if (start >= tries.length) return false;
       const batch = tries.slice(start, start + MATRIX_DETAIL_BATCH);
       const more = list.querySelector(".tt-score-more");
+      const avaitFocus = more && document.activeElement === more;
       if (more) more.remove();
       list.insertAdjacentHTML("beforeend", matrixDetailRowsMarkup(batch, rowMeta));
       const rendered = start + batch.length;
       list.dataset.rendered = String(rendered);
       if (rendered < tries.length) {
-        list.insertAdjacentHTML("beforeend", '<div class="tt-score-more" role="status">↓ Faites défiler pour charger la suite</div>');
+        list.insertAdjacentHTML("beforeend", matrixDetailMoreMarkup(tries.length - rendered));
+        // Au clavier, le focus reste sur le bouton (qui a été recréé).
+        if (focusSuite || avaitFocus) list.querySelector(".tt-score-more").focus({preventScroll: true});
       }
+      return true;
+    };
+    // Tant que la liste ne déborde pas, elle ne peut pas défiler : on charge
+    // la suite d'office (au plus toute la liste).
+    const remplir = () => {
+      for (let i = 0; i < 40; i++) {
+        if (!list.isConnected || list.clientHeight === 0) return;
+        if (list.scrollHeight > list.clientHeight + 4) return;
+        if (!chargerSuite(false)) return;
+      }
+    };
+    list.addEventListener("click", e => {
+      if (!e.target.closest(".tt-score-more")) return;
+      chargerSuite(true);
+    });
+    list.addEventListener("scroll", () => {
+      if (list.scrollHeight - list.scrollTop - list.clientHeight > 72) return;
+      chargerSuite(false);
     }, {passive: true});
+    // Le panneau n'est visible qu'après renderDetails : on mesure à l'image suivante.
+    requestAnimationFrame(remplir);
   }
 
   function markActiveCell() {
@@ -10944,10 +11022,13 @@ function marquerModesMvtMat() {
 // (meilleure espérance, le premier rencontré en cas d'égalité), avec une clé
 // au choix.
 function mvtMatDedup(rows, cle) {
+  // Même règle que le filtre (31/12/2026) : espérance Winamax, et priorité à
+  // la cote inchangée si elle est choisie (voir pariPrefere).
+  const prio = dedupPrioInchangee("bt");
   const meilleur = {};
   rows.forEach(r => {
     const k = cle(r);
-    if (!meilleur[k] || r.ev > meilleur[k].ev) meilleur[k] = r;
+    if (!meilleur[k] || pariPrefere(r, meilleur[k], prio)) meilleur[k] = r;
   });
   return Object.values(meilleur);
 }
@@ -16646,7 +16727,7 @@ function observerLargeurHisto(C) {
 // Tous les filtres de la page rejouent le rendu complet : la déduplication
 // change les agrégats, donc KPI et graphiques doivent suivre, pas seulement
 // le tableau.
-["btFilter","btDedup","btDevig","btEnrichi","btLoi","btAlpha","btForces","btSaison","btAbs","btRho","btNiveau","btDefense","btAccord","btMoment","btPred","btCalib","btMise","btDateDebut","btDateFin","btExclSel","btHistMin","btCoteJouee","btCoteJoueePortee","btCoteJoueeManque"].forEach(id => {
+["btFilter","btDedup","btDedupPrio","btDevig","btEnrichi","btLoi","btAlpha","btForces","btSaison","btAbs","btRho","btNiveau","btDefense","btAccord","btMoment","btPred","btCalib","btMise","btDateDebut","btDateFin","btExclSel","btHistMin","btCoteJouee","btCoteJoueePortee","btCoteJoueeManque"].forEach(id => {
   const el = $(id);
   if (el) el.addEventListener("change", () => renderBacktest());
 });
