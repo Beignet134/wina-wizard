@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261231150627">
+<link rel="stylesheet" href="style.css?v=20261231154255">
 </head>
 <body>
 <div class="topbar">
@@ -669,11 +669,11 @@
               <div class="mvt-slider-track">
                 <div class="mvt-slider-rail" aria-hidden="true"></div>
                 <div class="mvt-slider-fill" id="btMvtFill"></div>
-                <input type="range" id="btMvtMin" class="mvt-range" min="-20" max="20" step="0.1" value="0" aria-label="Mouvement de la cote — borne basse (%)">
+                <input type="range" id="btMvtMin" class="mvt-range" min="-20" max="20" step="0.1" value="-0.5" aria-label="Mouvement de la cote — borne basse (%)">
                 <input type="range" id="btMvtMax" class="mvt-range" min="-20" max="20" step="0.1" value="0" aria-label="Mouvement de la cote — borne haute (%)">
               </div>
               <div class="mvt-slider-readout">
-                <input type="number" id="btMvtMinNum" class="mvt-num" min="-20" max="20" step="0.1" value="0" aria-label="Borne basse, en %"><span>% —</span>
+                <input type="number" id="btMvtMinNum" class="mvt-num" min="-20" max="20" step="0.1" value="-0.5" aria-label="Borne basse, en %"><span>% —</span>
                 <input type="number" id="btMvtMaxNum" class="mvt-num" min="-20" max="20" step="0.1" value="0" aria-label="Borne haute, en %"><span>%</span>
                 <button type="button" class="msel-action mvt-reset" id="btMvtReset">Tout inclure</button>
               </div>
@@ -681,8 +681,8 @@
             <div class="mvt-prio">
               <label for="btDedupPrio">Sur un même match</label>
               <select id="btDedupPrio" aria-describedby="btDedupPrioNote" title="Avec « un seul pari par match », le site garde un seul pari par match et par catégorie. Meilleure espérance : le pari à meilleure espérance l'emporte, même si sa cote a bougé. Cote inchangée d'abord : un pari dont la cote n'a pas bougé passe devant un pari dont la cote a bougé ; entre deux paris de même sorte, la meilleure espérance l'emporte. Réglage commun avec « Paris à venir ».">
-                <option value="ev" selected>Garder la meilleure espérance</option>
-                <option value="inchangee">Garder d'abord la cote inchangée</option>
+                <option value="ev">Garder la meilleure espérance</option>
+                <option value="inchangee" selected>Garder d'abord la cote inchangée</option>
               </select>
               <p class="muted mvt-prio-note" id="btDedupPrioNote"></p>
             </div>
@@ -755,8 +755,8 @@
         <div class="field" id="btRhoField">
           <label for="btRho">Petits scores (ρ)</label>
           <select id="btRho" title="Actuel : correction Dixon-Coles des petits scores telle qu'avant (ρ = −0,13), qui surestime les 0-0 et les nuls. Corrigé (test) : ρ = −0,03, appris sur 19 championnats européens (2022-2024) ; les probabilités de toutes les lectures sont recalculées. Combinable avec les autres réglages.">
-            <option value="act">Actuel</option>
-            <option value="cor" selected>Corrigé (test)</option>
+            <option value="act" selected>Actuel</option>
+            <option value="cor">Corrigé (test)</option>
           </select>
         </div>
         <div class="field" id="btNiveauField">
@@ -2704,11 +2704,11 @@
               <div class="mvt-slider-track">
                 <div class="mvt-slider-rail" aria-hidden="true"></div>
                 <div class="mvt-slider-fill" id="uMvtFill"></div>
-                <input type="range" id="uMvtMin" class="mvt-range" min="-20" max="20" step="0.1" value="0" aria-label="Mouvement de la cote — borne basse (%)">
+                <input type="range" id="uMvtMin" class="mvt-range" min="-20" max="20" step="0.1" value="-0.5" aria-label="Mouvement de la cote — borne basse (%)">
                 <input type="range" id="uMvtMax" class="mvt-range" min="-20" max="20" step="0.1" value="0" aria-label="Mouvement de la cote — borne haute (%)">
               </div>
               <div class="mvt-slider-readout">
-                <input type="number" id="uMvtMinNum" class="mvt-num" min="-20" max="20" step="0.1" value="0" aria-label="Borne basse, en %"><span>% —</span>
+                <input type="number" id="uMvtMinNum" class="mvt-num" min="-20" max="20" step="0.1" value="-0.5" aria-label="Borne basse, en %"><span>% —</span>
                 <input type="number" id="uMvtMaxNum" class="mvt-num" min="-20" max="20" step="0.1" value="0" aria-label="Borne haute, en %"><span>%</span>
                 <button type="button" class="msel-action mvt-reset" id="uMvtReset">Tout inclure</button>
               </div>
@@ -2716,8 +2716,8 @@
             <div class="mvt-prio">
               <label for="uDedupPrio">Sur un même match</label>
               <select id="uDedupPrio" aria-describedby="uDedupPrioNote" title="Avec « un seul pari par match », le site garde un seul pari par match et par catégorie. Meilleure espérance : le pari à meilleure espérance l'emporte, même si sa cote a bougé. Cote inchangée d'abord : un pari dont la cote n'a pas bougé passe devant un pari dont la cote a bougé ; entre deux paris de même sorte, la meilleure espérance l'emporte. Réglage commun avec « Paris à venir ».">
-                <option value="ev" selected>Garder la meilleure espérance</option>
-                <option value="inchangee">Garder d'abord la cote inchangée</option>
+                <option value="ev">Garder la meilleure espérance</option>
+                <option value="inchangee" selected>Garder d'abord la cote inchangée</option>
               </select>
               <p class="muted mvt-prio-note" id="uDedupPrioNote"></p>
             </div>
@@ -2757,8 +2757,8 @@
         <div class="field" id="uRhoField">
           <label for="uRho">Petits scores (ρ)</label>
           <select id="uRho" title="Actuel : correction Dixon-Coles des petits scores telle qu'avant (ρ = −0,13), qui surestime les 0-0 et les nuls. Corrigé (test) : ρ = −0,03, appris sur 19 championnats européens (2022-2024) ; les probabilités de toutes les lectures sont recalculées. Combinable avec les autres réglages.">
-            <option value="act">Actuel</option>
-            <option value="cor" selected>Corrigé (test)</option>
+            <option value="act" selected>Actuel</option>
+            <option value="cor">Corrigé (test)</option>
           </select>
         </div>
         <div class="field" id="uNiveauField">
@@ -3762,7 +3762,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261231150812", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261231150812", APP = "app.js?v=20261231150627";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261231154408", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261231154408", APP = "app.js?v=20261231154255";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
