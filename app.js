@@ -19830,7 +19830,8 @@ if ($("mcHorizon") || $("mcCmpFixe")) {
 
 /* ---------- Réinitialisation des filtres (DC rétrospectif / Paris à venir) ---------- */
 // « Valeur d'origine » = l'état de chaque contrôle une fois la page entièrement initialisée
-// (plage de dates = toute la période, mouvement de la cote 0 → 0 (cote inchangée, réglage par
+// (plage de dates = toute la période, mouvement de la cote −0,5 → 0 avec « cote inchangée d'abord » et ρ actuel depuis le
+// 31/12/2026 (avant : 0 → 0, cote inchangée, réglage par
 // défaut depuis le 08/11/2026, pas de 0,1), catégories cochées par
 // défaut, listes de ligues/scores peuplées...). On le photographie ici, avant que quiconque y
 // touche, plutôt que de recopier les valeurs par défaut à la main : si un défaut change dans le
