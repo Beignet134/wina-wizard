@@ -1046,5 +1046,16 @@
   "capture_iso": "2026-12-19T10:34:14.364586",
   "mise": 5,
   "maj": 1797687903827
+ },
+ "2027-01-02|Bnei Sakhnin - Hapoel Haifa|draw": {
+  "cote": 3,
+  "cote_confirmee": false,
+  "site": "winamax",
+  "cote_capturee": 3,
+  "ts": "2026-12-31T23:08:12",
+  "kickoff": "2027-01-02T17:00:00",
+  "capture_iso": "2026-12-31T23:00:14.806896",
+  "mise": 10,
+  "maj": 1798754892678
  }
 }
