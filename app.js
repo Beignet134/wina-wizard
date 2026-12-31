@@ -7136,7 +7136,101 @@ function ov2Filtres() {
   const mz = $("ov2FiltresMois");
   if (mz) mz.innerHTML = ms.slice(-4).map(([k, o]) => { const r = o.mise ? o.net / o.mise : 0, faible = roi > 0 && r < roi * 0.3;
     return `<span class="ov2-m${r < 0 ? " neg" : faible ? " ov2-w" : ""}"><small>${OV2_MOIS[+k.slice(5, 7) - 1]}</small><b>${ov2E(o.net)}</b><small>${ov2P(r, 0)}</small></span>`; }).join("");
+  try { ov2VoyantSe(rows); } catch (e) { console.error("Voyant Score exact :", e); }
   ov2Tuiles();
+}
+// ---- Voyant Score exact (31/12/2026, demande : « oui ajoute le ») ----
+// Compte les Score exact gagnés depuis VOYANT_SE_DEBUT, avec les filtres de DC
+// rétrospectif, et les compare à ce que le modèle attendait pari par pari
+// (somme des p_model). Orange si un résultat aussi faible n'arrive que 15 % du
+// temps quand le modèle a raison, rouge sous 3 % : sur 100 paris à ~10 %, cela
+// donne « 5 ou 6 gagnés = à surveiller, 4 ou moins = alerte ». Gris tant qu'il y
+// a moins de 15 paris (sauf si le résultat est déjà orange ou rouge).
+// Départ au 01/01/2027 : les paris d'avant ont servi à choisir les filtres, ils
+// sont trop flatteurs pour juger le modèle.
+const VOYANT_SE_DEBUT = "2027-01-01", VOYANT_SE_CIBLE = 100, VOYANT_SE_ORANGE = 0.15, VOYANT_SE_ROUGE = 0.03, VOYANT_SE_MIN = 15;
+function voyantCumul(ps) {   // cum[k] = P(gagnés <= k), loi de Poisson-binomiale exacte
+  let d = [1];
+  ps.forEach(p => { const n = new Array(d.length + 1).fill(0); d.forEach((x, i) => { n[i] += x * (1 - p); n[i + 1] += x * p; }); d = n; });
+  let t = 0;
+  return d.map(x => (t += x));
+}
+function voyantSeEtat(L) {
+  const borne = x => Math.min(0.999, Math.max(0.001, x));
+  const ps = L.map(r => borne(Number(r.p_model) || 0));
+  const pk = L.map(r => borne((Number(r.p_model) || 0) - (Number(r.edge_devig) || 0)));
+  const n = L.length, w = L.filter(r => r.gagne).length;
+  const att = ps.reduce((a, b) => a + b, 0), attM = pk.reduce((a, b) => a + b, 0);
+  const cum = voyantCumul(ps), p = n ? cum[w] : 1;
+  let kO = -1, kR = -1;
+  cum.forEach((x, k) => { if (x <= VOYANT_SE_ORANGE) kO = k; if (x <= VOYANT_SE_ROUGE) kR = k; });
+  const niv = n && p <= VOYANT_SE_ROUGE ? "rouge" : n && p <= VOYANT_SE_ORANGE ? "orange" : n < VOYANT_SE_MIN ? "gris" : "vert";
+  return {n, w, att, attM, p, kO, kR, niv};
+}
+const VOYANT_NOM = {vert: "Normal", orange: "À surveiller", rouge: "Alerte", gris: "Trop tôt"};
+// Trois façons de compter (31/12/2026, demande : « non compte rétrospectivement aussi ») :
+// les 100 derniers Score exact toutes dates (par défaut), depuis le premier pari,
+// depuis le 01/01/2027. Choix mémorisé (ww_voyant_se).
+const VOYANT_FENETRES = [["cent", "100 derniers"], ["debut", "Depuis le début"], ["an", "Depuis le 01/01/2027"]];
+let VOYANT_MODE = (() => { try { const m = localStorage.getItem("ww_voyant_se"); return VOYANT_FENETRES.some(([k]) => k === m) ? m : "cent"; } catch (e) { return "cent"; } })();
+let VOYANT_ROWS = null;
+function ov2VoyantSe(rows, debut) {
+  const z = $("ov2Voyant");
+  if (!z) return;
+  debut = debut || VOYANT_SE_DEBUT;
+  if (!rows) { try { rows = btFiltered(); } catch (e) { rows = []; } }
+  VOYANT_ROWS = {rows, debut};
+  if (!z.dataset.init) {             // un seul écouteur : le contenu est réécrit à chaque rendu
+    z.dataset.init = "1";
+    z.addEventListener("click", e => {
+      const b = e.target.closest("[data-voyant-mode]");
+      if (!b) return;
+      VOYANT_MODE = b.dataset.voyantMode;
+      try { localStorage.setItem("ww_voyant_se", VOYANT_MODE); } catch (err) { /* rien */ }
+      if (VOYANT_ROWS) ov2VoyantSe(VOYANT_ROWS.rows, VOYANT_ROWS.debut);
+    });
+  }
+  const se = rows.filter(r => r.categorie === CATEGORY_SCORE && r.gagne != null)
+    .sort((a, b) => String(a.date + (a.kickoff || "")).localeCompare(String(b.date + (b.kickoff || ""))));
+  const fr = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  const jour = fr(debut);
+  const F = {cent: se.slice(-VOYANT_SE_CIBLE), debut: se, an: se.filter(r => r.date >= debut)};
+  const etats = {};
+  VOYANT_FENETRES.forEach(([k]) => { etats[k] = voyantSeEtat(F[k]); });
+  const mode = VOYANT_MODE, L = F[mode], E = etats[mode];
+  const d1 = x => x.toLocaleString("fr-FR", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  const pl = (k, mot) => `${k} ${mot}${k > 1 ? "s" : ""}`;
+  const fois = p => Math.max(1, Math.round(p * 100));
+  const periode = L.length ? (L[0].date === L[L.length - 1].date ? `le ${fr(L[0].date)}` : `du ${fr(L[0].date)} au ${fr(L[L.length - 1].date)}`) : "";
+  const quoi = {cent: L.length < VOYANT_SE_CIBLE ? `Tes ${pl(L.length, "Score exact")}` : `Tes ${VOYANT_SE_CIBLE} derniers Score exact`,
+    debut: "Tous tes Score exact", an: `Depuis le ${jour}`}[mode];
+  const msg = {
+    gris: mode === "an" && !E.n ? `Aucun Score exact depuis le ${jour} : ce compte démarre avec tes prochains paris. Les deux autres comptes regardent aussi le passé.`
+      : `Seulement ${pl(E.n, "Score exact")} : trop peu pour juger. Le voyant s'allume à partir de ${VOYANT_SE_MIN} paris, ou plus tôt si le résultat est déjà très faible.`,
+    vert: `Rien d'anormal : tes Score exact gagnent au moins ce que le modèle attend. Continue comme ça.`,
+    orange: `Moins de Score exact gagnés que prévu : un résultat aussi faible n'arrive que ${fois(E.p)} fois sur 100 si le modèle a raison. Pas encore une preuve, mais regarde de près les prochains paris.`,
+    rouge: `Bien moins de Score exact gagnés que prévu : ça n'arrive que ${fois(E.p)} fois sur 100 si le modèle a raison. Le modèle a sans doute perdu son avantage en Score exact : réduis la mise ou mets le Score exact en pause le temps de comprendre.`,
+  }[E.niv];
+  const a = k => k === 0 ? "s'il n'y a aucun gagné" : `à ${pl(k, "gagné")} ou moins`;
+  const seuils = !E.n ? "" : E.kO < 0 ? `Sur ${pl(E.n, "pari")}, même aucun gagné ne serait inquiétant.`
+    : E.kR < 0 ? `Sur ${pl(E.n, "pari")} : à surveiller ${a(E.kO)} ; l'alerte n'est pas encore possible.`
+    : `Sur ${pl(E.n, "pari")} : à surveiller ${a(E.kO)}, alerte ${a(E.kR)}.`;
+  const boutons = VOYANT_FENETRES.map(([k, nom]) =>
+    `<button type="button" data-voyant-mode="${k}" aria-pressed="${k === mode}" title="${nom} : ${VOYANT_NOM[etats[k].niv].toLowerCase()}"><i class="ov2-v-pt ${etats[k].niv}" aria-hidden="true"></i>${nom}</button>`).join("");
+  z.innerHTML = `<span class="ov2-feu ${E.niv}" role="img" aria-label="Voyant ${VOYANT_NOM[E.niv].toLowerCase()}"></span>
+    <div class="ov2-v-corps">
+      <div class="ov2-v-tete"><h2 id="ov2VoyantTitre">Voyant Score exact</h2><span class="ov2-v-niv ${E.niv}">${VOYANT_NOM[E.niv]}</span>
+        <div class="cbk-seg ov2-v-seg" role="group" aria-label="Paris comptés">${boutons}</div></div>
+      <p class="ov2-v-msg">${msg}</p>
+      ${E.n ? `<p class="ov2-v-faits">${quoi}${periode ? ` (${periode})` : ""} : <b>${E.w}</b> ${E.w > 1 ? "gagnés" : "gagné"} sur <b>${E.n}</b> · le modèle en attendait <b>${d1(E.att)}</b> · le marché <b>${d1(E.attM)}</b></p>` : ""}
+      ${mode === "an" ? `<div class="ov2-v-barre" aria-hidden="true"><i style="width:${(Math.min(1, E.n / VOYANT_SE_CIBLE) * 100).toFixed(1)}%"></i></div>
+      <span class="ov2-v-prog">${Math.min(E.n, VOYANT_SE_CIBLE)} / ${VOYANT_SE_CIBLE} paris${E.n > VOYANT_SE_CIBLE ? ` (${E.n} en tout)` : ""}</span>` : ""}
+      ${seuils ? `<p class="ov2-v-seuils">${seuils}</p>` : ""}
+      <details class="ov2-v-aide"><summary>Comment il marche</summary>
+        <p>Le voyant compte tes Score exact gagnés, avec tes filtres DC rétrospectif, et les compare à ce que le modèle attendait, pari par pari. Il passe à l'orange quand un résultat aussi faible n'arriverait que ${Math.round(VOYANT_SE_ORANGE * 100)} fois sur 100 si le modèle avait raison, au rouge sous ${Math.round(VOYANT_SE_ROUGE * 100)} fois sur 100. Sur ${VOYANT_SE_CIBLE} paris à environ 10 % de réussite, cela donne : 7 gagnés ou plus, normal ; 5 ou 6, à surveiller ; 4 ou moins, alerte.</p>
+        <p>Trois comptes, une petite pastille chacun : <strong>100 derniers</strong> (par défaut) suit la forme récente, passé compris ; <strong>Depuis le début</strong> prend tout l'historique ; <strong>Depuis le ${jour}</strong> ne garde que les paris joués après le choix de tes filtres. Les deux premiers incluent les paris qui ont servi à choisir tes filtres : ils sont un peu flatteurs, le troisième est le juge le plus honnête. Un mois négatif ne fait pas bouger le voyant à lui seul ; seule une réussite durablement trop basse le fait.</p>
+      </details>
+    </div>`;
 }
 function ov2Bankroll() {
   const dep = $("bkDepart"), depart = parseFloat(dep && dep.value) || 0;
