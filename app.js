@@ -3323,6 +3323,7 @@ const UPCOMING_COMPLET = VALUE_BETS_COMPLET.filter(v => v.is_upcoming && v.days_
 // recommandations ou des verdicts qui ne correspondent pas à la sélection.
 let CURRENT_UPCOMING_ROWS = UPCOMING.slice();
 let CURRENT_UPCOMING_VERDICTS = null;
+let PQ_LECTURE = null;   // réglages du modèle au dernier rendu de « Paris à venir » (fiche « Pourquoi ce pari ? »)
 let CURRENT_UPCOMING_VERDICT_SIGNATURE = null;
 // Le badge sur l'onglet est mis à jour dans renderUpcoming() (voir plus
 // bas, juste à côté de $("uNb")) : il doit refléter le nombre de cartes
@@ -4026,6 +4027,134 @@ function upSignauxCarte(v, cbk, cbkR, injuryBlock) {
     L.push(upLigne("ok", "↘", `<strong>La cote raccourcit</strong> (${v.cote_ouverture} → ${v.cote.toFixed(2)})`, "Le marché confirme ce pari."));
   return L.join("");
 }
+// ---------------------------------------------------------------------------
+// FICHE « POURQUOI CE PARI ? » (31/12/2026) : ouverte depuis une carte de « Paris à venir ». Refait le calcul du
+// modèle étape par étape, à partir des mêmes nombres que la carte : forces → buts attendus → grille des scores →
+// comparaison aux cotes, puis les autres lectures du modèle et les paris passés comparables. N'écrit rien.
+const pqN = (x, d = 2) => Number(x).toLocaleString("fr-FR", {minimumFractionDigits: d, maximumFractionDigits: d});
+const pqP = (x, d = 1) => pqN(x * 100, d) + "\u00a0%";
+const pqS = (x, d = 1) => (x >= 0 ? "+" : "−") + pqN(Math.abs(x) * 100, d) + "\u00a0%";
+// Le pari est-il gagné sur le score (i, j) ? null : type de pari non géré.
+function pqGagne(col) {
+  let m;
+  if (col === "homeWin") return (i, j) => i > j;
+  if (col === "draw") return (i, j) => i === j;
+  if (col === "awayWin") return (i, j) => i < j;
+  if ((m = SCORE_RE.exec(col || ""))) { const a = +m[1], b = +m[2]; return (i, j) => i === a && j === b; }
+  if ((m = /^Plus de ([\d.]+)$/.exec(col || ""))) { const t = +m[1]; return (i, j) => i + j > t; }
+  if ((m = /^Moins de ([\d.]+)$/.exec(col || ""))) { const t = +m[1]; return (i, j) => i + j < t; }
+  if ((m = /^Buts (\d+)-(\d+)$/.exec(col || ""))) { const a = +m[1], b = +m[2]; return (i, j) => i + j >= a && i + j <= b; }
+  if (col === "Buts 7 et plus") return (i, j) => i + j >= 7;
+  return null;
+}
+// Grille des scores 0..n : Poisson (ou binomiale négative) + correction des petits scores, somme = 1.
+function pqGrille(lh, la, rho, r = null) {
+  const n = (MODELE_RHO && MODELE_RHO.max_buts) || 10, h = rhoLoi(lh, r, n), a = rhoLoi(la, r, n), G = [];
+  let S = 0;
+  for (let i = 0; i <= n; i++) { G.push([]); for (let j = 0; j <= n; j++) {
+    const t = i === 0 && j === 0 ? 1 - lh * la * rho : i === 0 && j === 1 ? 1 + lh * rho : i === 1 && j === 0 ? 1 + la * rho : i === 1 && j === 1 ? 1 - rho : 1;
+    const q = Math.max(0, h[i] * a[j] * t); G[i].push(q); S += q; } }
+  return G.map(l => l.map(q => q / S));
+}
+const pqSomme = (G, f) => G.reduce((s, l, i) => s + l.reduce((t, q, j) => t + (f(i, j) ? q : 0), 0), 0);
+function pqForce(x, verbe) {
+  const e = x - 1;
+  return Math.abs(e) < 0.03 ? `${verbe} comme la moyenne` : `${verbe} ${pqN(Math.abs(e) * 100, 0)} % de ${e > 0 ? "plus" : "moins"} que la moyenne`;
+}
+// Paris passés comparables : même type, même issue ou même score, cote à ±30 %. Trop peu : même type et cote seulement.
+function pqSemblables(v, cote, lignes) {
+  const base = lignes.filter(r => r.categorie === v.categorie && r.cote >= cote * 0.7 && r.cote <= cote * 1.3);
+  const precis = base.filter(r => r.colonne === v.colonne);
+  return precis.length >= 10 ? {L: precis, precis: true} : {L: base, precis: false};
+}
+function pqBilan(L) {
+  const n = L.length, g = L.filter(r => r.gagne).length, att = L.reduce((s, r) => s + pMarche(r), 0);
+  return {n, g, att, net: L.reduce((s, r) => s + r.profit * btStakeFor(r), 0), roi: n ? L.reduce((s, r) => s + r.profit, 0) / n : null};
+}
+function pqContenu(v) {
+  const E = cbkEsc, [dom, ext] = String(v.match).split(" - ").map(x => E(x)), gagne = pqGagne(v.colonne);
+  const A = PQ_LECTURE || {}, p = v.p_aff ?? v.p_model, ev = v.ev_aff ?? v.ev, cote = (ev + 1) / p, seuil = 1 / cote, pm = pMarche(v);
+  const lh = v.lam_home, la = v.lam_away, rho = MODELE_RHO ? (A.rho ? MODELE_RHO.corrige : MODELE_RHO.actuel) : -0.13;
+  const G = pqGrille(lh, la, rho, A.nbActif && !A.forcesTm ? NB_R : null), pg = pqSomme(G, gagne);
+  const pari = E(v.categorie === "Score exact" ? `Score exact ${v.colonne}` : upLibellePari(v));
+  const H = [];
+  // En bref
+  H.push(`<p class="pq-bref">Le modèle donne <strong>${pqP(p)}</strong> de chances à ce pari, Winamax <strong>${pqP(pm)}</strong> une fois sa marge retirée. À la cote de ${pqN(cote)}, il suffit de gagner plus de ${pqP(seuil)} du temps pour être bénéficiaire. Si le modèle a raison, l'espérance est de <strong class="${ev >= 0 ? "pos" : "neg"}">${pqS(ev)}</strong>.</p>`);
+  // 1. Forces
+  const forces = [v.force_att_dom, v.force_def_dom, v.force_att_ext, v.force_def_ext].every(x => x > 0);
+  if (forces) {
+    const eq = (nom, lieu, att, def, n) => `<div class="pq-equipe"><strong>${nom}</strong><span class="muted">${lieu}${n ? ` · ${n} matchs étudiés` : ""}</span>
+      <ul><li>${pqForce(att, "marque")} <span class="muted">(attaque ${pqN(att)})</span></li><li>${pqForce(def, "encaisse")} <span class="muted">(défense ${pqN(def)})</span></li></ul></div>`;
+    H.push(`<section><h3>1. La force des équipes</h3><div class="pq-equipes">${eq(dom, "à domicile", v.force_att_dom, v.force_def_dom, v.n_hist_dom)}${eq(ext, "à l'extérieur", v.force_att_ext, v.force_def_ext, v.n_hist_ext)}</div></section>`);
+  }
+  // 2. Buts attendus
+  const but = (nom, att, adv, def, lam) => `<tr><td>${nom}</td>${forces ? `<td data-label="Moyenne de la ligue">${pqN(lam / att / def)}</td><td data-label="× son attaque">${pqN(att)}</td><td data-label="× la défense adverse">${pqN(def)}</td>` : ""}<td data-label="Buts attendus"><strong>${pqN(lam)}</strong></td></tr>`;
+  H.push(`<section><h3>${forces ? "2" : "1"}. Les buts attendus</h3><table class="cal-table pq-buts"><thead><tr><th>Équipe</th>${forces ? "<th>Moyenne de la ligue</th><th>× son attaque</th><th>× la défense adverse</th>" : ""}<th>Buts attendus</th></tr></thead><tbody>${but(dom, v.force_att_dom, ext, v.force_def_ext, lh)}${but(ext, v.force_att_ext, dom, v.force_def_dom, la)}</tbody></table>
+    ${forces ? `<p class="cal-note">Moyenne de la ligue : arrondie, corrections actives comprises (niveau de buts, absences).</p>` : ""}</section>`);
+  // 3. Grille
+  const N = 6, max = Math.max(...G.slice(0, N).flatMap(l => l.slice(0, N)));
+  const cell = (i, j) => { const q = G[i][j], w = gagne(i, j); return `<td class="${w ? "gagne" : ""}" style="--q:${(q / max * 62).toFixed(0)}%" aria-label="${i}-${j} : ${pqP(q)}${w ? ", pari gagné" : ""}">${pqN(q * 100, 1)}</td>`; };
+  const tous = G.flatMap((l, i) => l.map((q, j) => ({i, j, q}))).sort((a, b) => b.q - a.q);
+  let lecture = `Pari gagné sur les cases entourées : leur total fait <strong>${pqP(pg)}</strong>.`;
+  if (v.categorie === "Score exact") { const k = tous.findIndex(x => gagne(x.i, x.j)) + 1; lecture = `Le score ${E(v.colonne)} est le <strong>${k === 1 ? "plus probable" : k + "ᵉ plus probable"}</strong> pour le modèle, avec ${pqP(pg)}${k === 1 ? "" : ` (le premier est ${tous[0].i}-${tous[0].j}, ${pqP(tous[0].q)})`}.`; }
+  const un = [pqSomme(G, (i, j) => i > j), pqSomme(G, (i, j) => i === j), pqSomme(G, (i, j) => i < j)];
+  H.push(`<section><h3>${forces ? "3" : "2"}. La probabilité de chaque score</h3><p>${lecture}</p>
+    <div class="pq-grille-zone"><div class="pq-axe-h">Buts de ${ext} →</div><table class="pq-grille" aria-label="Probabilité de chaque score, en %"><thead><tr><th scope="col"><span class="sr-only">Buts</span></th>${[...Array(N).keys()].map(j => `<th scope="col">${j}</th>`).join("")}</tr></thead><tbody>${[...Array(N).keys()].map(i => `<tr><th scope="row">${i}</th>${[...Array(N).keys()].map(j => cell(i, j)).join("")}</tr>`).join("")}</tbody></table><div class="pq-axe-v">Lignes : buts de ${dom}. Valeurs en %.</div></div>
+    <p class="cal-note">Au total : victoire ${dom} ${pqP(un[0], 0)}, nul ${pqP(un[1], 0)}, victoire ${ext} ${pqP(un[2], 0)}.${Math.abs(pg - p) > 0.006 ? ` La carte affiche ${pqP(p)} et non ${pqP(pg)} : un autre réglage du modèle (poids, calibration, xG…) s'applique ensuite.` : ""}</p></section>`);
+  // 4. Face aux cotes
+  const cb = (v.cb || []).filter(x => x.q != null), mc = cb.length ? cb.reduce((s, x) => s + x.q, 0) / cb.length : null;
+  const ech = Math.max(p, pm, seuil, mc || 0) * 1.12;
+  const barre = (nom, x, cl) => `<div class="pq-barre ${cl}"><span class="pq-b-nom">${nom}</span><span class="pq-b-piste"><i style="width:${(x / ech * 100).toFixed(1)}%"></i><b style="left:${(seuil / ech * 100).toFixed(1)}%"></b></span><strong>${pqP(x)}</strong></div>`;
+  H.push(`<section><h3>${forces ? "4" : "3"}. Face aux cotes</h3><div class="pq-barres">${barre("Modèle", p, "mod")}${barre("Winamax, sans marge", pm, "win")}${mc != null ? barre(`${cb.length} autre${cb.length > 1 ? "s" : ""} site${cb.length > 1 ? "s" : ""}, sans marge`, mc, "aut") : ""}</div>
+    <p class="cal-note"><span class="pq-trait"></span> Seuil pour gagner de l'argent à la cote de ${pqN(cote)} : ${pqP(seuil)}. ${mc == null ? "" : mc >= seuil ? "Même les autres sites, en moyenne, sont au-dessus : c'est un bon signe." : mc > pm ? "Les autres sites y croient un peu plus que Winamax, mais restent sous le seuil." : "Les autres sites n'y croient pas plus que Winamax : seul le modèle voit une bonne affaire."}</p></section>`);
+  // 5. Autres lectures
+  const brut = UPCOMING_PAR_CLE.get(betKey(v));
+  const lire = o => { try { const B = {...A, ...o}; const r = lectureModele([brut], B.forcesTm, B.calibActif, B.nbActif, B.modeXg, B.saison, B.absences, B.rho, B.niveau)[0]; return r && r.p_model != null ? r.p_model : null; } catch (e) { return null; } };
+  const alt = [];
+  if (brut && PQ_LECTURE) {
+    if (RHO_DISPO && (rhoCellules(v.colonne) || []).some(Boolean)) alt.push([A.rho ? "Petits scores (ρ) actuels" : "Petits scores (ρ) corrigés", lire({rho: !A.rho})]);
+    if (brut.dc && A.forcesTm !== "dc") alt.push(["Dixon-Coles complet", lire({forcesTm: "dc"})]);
+    if (brut.tm && A.forcesTm !== "tm" && A.forcesTm !== true) alt.push(["Prix juste", lire({forcesTm: "tm"})]);
+    if (A.forcesTm) alt.push(["Forces actuelles", lire({forcesTm: false})]);
+    else if (!A.nbActif && brut.p_model_nb != null) alt.push(["Binomiale négative", lire({nbActif: true})]);
+  }
+  const AL = alt.filter(x => x[1] != null);
+  if (AL.length) {
+    const ok = AL.filter(x => x[1] * cote > 1).length;
+    const lg = (n, q, moi) => `<tr${moi ? ' class="moi"' : ""}><td>${n}</td><td data-label="Probabilité">${pqP(q)}</td><td data-label="Espérance"><strong class="${q * cote >= 1 ? "pos" : "neg"}">${pqS(q * cote - 1)}</strong></td></tr>`;
+    H.push(`<section><h3>${forces ? "5" : "4"}. Et si on calcule autrement ?</h3><p>${ok === AL.length ? `Les ${AL.length} autres lectures du modèle gardent une espérance positive : le pari ne dépend pas d'un seul réglage.` : ok === 0 ? "Aucune autre lecture du modèle ne garde une espérance positive : ce pari tient à vos réglages actuels." : `${ok} autre${ok > 1 ? "s" : ""} lecture${ok > 1 ? "s" : ""} du modèle sur ${AL.length} garde${ok > 1 ? "nt" : ""} une espérance positive.`}</p>
+      <table class="cal-table"><thead><tr><th>Lecture</th><th>Probabilité</th><th>Espérance</th></tr></thead><tbody>${lg("Vos réglages", p, true)}${AL.map(x => lg(x[0], x[1])).join("")}</tbody></table></section>`);
+  }
+  // 6. Paris passés comparables
+  let F = [], T = [];
+  try { F = btFiltered(); } catch (e) { /* rien */ }
+  try { T = btFiltered({referenceComplete: true, sansDedup: true}).filter(r => r.edge_devig >= 0.02 && r.p_model * r.cote > 1); } catch (e) { /* rien */ }
+  const sf = pqSemblables(v, cote, F), st = pqSemblables(v, cote, T), bf = pqBilan(sf.L), bt = pqBilan(st.L);
+  const quoi = precis => `${v.categorie === "Score exact" ? (precis ? `score ${E(v.colonne)}` : "tous scores") : precis ? ({homeWin: "victoires à domicile", draw: "matchs nuls", awayWin: "victoires à l'extérieur"}[v.colonne] || E(v.colonne)) : "toutes issues"}, cote de ${pqN(cote * 0.7, 1)} à ${pqN(cote * 1.3, 1)}`;
+  const ls = (nom, S, B, eur) => `<tr><td>${nom} <span class="muted">${quoi(S.precis)}</span></td><td data-label="Paris">${B.n}</td><td data-label="Gagnés">${B.g}</td><td data-label="Attendus par Winamax">${pqN(B.att, 1)}</td><td data-label="${eur ? "Gain" : "ROI"}"><span>${B.n ? (eur ? `<strong class="${B.net >= 0 ? "pos" : "neg"}">${blE(B.net)}</strong> · ` : "") + fmtPct(B.roi) : "—"}</span></td></tr>`;
+  const der = sf.L.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  H.push(`<section><h3>${(forces ? 5 : 4) + (AL.length ? 1 : 0)}. Les paris passés qui lui ressemblent</h3>
+    <table class="cal-table pq-sem"><thead><tr><th>Paris</th><th>Nombre</th><th>Gagnés</th><th>Attendus par Winamax</th><th>Résultat</th></tr></thead><tbody>${ls("Retenus par vos filtres", sf, bf, true)}${ls("Tous ceux du modèle", st, bt, false)}</tbody></table>
+    ${der.length ? `<ul class="pq-passes">${der.map(r => `<li><span class="${r.gagne ? "pos" : "neg"}" aria-label="${r.gagne ? "gagné" : "perdu"}">${r.gagne ? "✓" : "✗"}</span> ${blD(r.date)} ${E(r.match)} : <span class="muted">${E(v.categorie === "Score exact" ? r.colonne : upLibellePari(r))} à ${pqN(r.cote)}</span></li>`).join("")}</ul>` : ""}
+    <p class="cal-note">${bf.n < 30 ? `Avec ${bf.n} pari${bf.n > 1 ? "s" : ""}, le résultat dépend surtout du hasard. ` : ""}Vos filtres ont été réglés en regardant ces paris : la première ligne est flatteuse.</p></section>`);
+  return {titre: pari, sous: `${E(v.match)} <span class="muted">· ${fmtKickoff(v.kickoff)} · ${ligueLabel(v.pays, v.ligue)}</span>`, corps: H.join("")};
+}
+function pqOuvrir(cle) {
+  const v = CURRENT_UPCOMING_ROWS.find(x => betKey(x) === cle), D = $("pqFiche");
+  if (!v || !D) return;
+  let c;
+  try { c = pqContenu(v); } catch (e) { console.error(e); c = {titre: "Pourquoi ce pari ?", sous: cbkEsc(v.match), corps: "<p>Le détail de ce pari n'a pas pu être calculé. Rechargez la page, puis réessayez.</p>"}; }
+  $("pqTitre").innerHTML = c.titre; $("pqSous").innerHTML = c.sous; $("pqCorps").innerHTML = c.corps;
+  D.showModal(); $("pqCorps").scrollTop = 0; document.documentElement.classList.add("pq-ouverte");
+}
+(function initPourquoi() {
+  const g = $("recGrid"), D = $("pqFiche");
+  if (!g || !D) return;
+  g.addEventListener("click", e => { const b = e.target.closest(".pq-ouvrir"); if (b) pqOuvrir(b.closest(".rec").dataset.key); });
+  $("pqFermer").addEventListener("click", () => D.close());
+  D.addEventListener("click", e => { if (e.target === D) D.close(); });
+  D.addEventListener("close", () => document.documentElement.classList.remove("pq-ouverte"));
+})();
 (function initRecTips() {
   // Cartes des paris à venir, et tableaux de paris avec la pastille de confiance (05/12/2026).
   const zones = ["recGrid", "btTable", "bkTable"].map(id => $(id)).filter(Boolean);
@@ -4923,6 +5052,7 @@ function renderUpcoming() {
   const entreeU = upcomingAvecCotesManuelles(lignesLecture(UPCOMING_COMPLET, UPCOMING, forcesTm, saison, absences, rho,
                                                             devigShinActif("u")));
   let source = lectureModele(entreeU, forcesTm, calibActif, nbActif, modeXg, saison, absences, rho, niveau);
+  PQ_LECTURE = {forcesTm, calibActif, nbActif, modeXg, saison, absences, rho, niveau};   // fiche « Pourquoi ce pari ? »
   // Accord des lectures (option) : l'autre lecture sur les mêmes lignes (cotes
   // saisies comprises), voir echecAccord et controlesCote.
   const accordU = accordActif("u");
@@ -5582,7 +5712,7 @@ function renderUpcoming() {
       ${miseKelly != null ? `<div class="rec-kelly">Mise conseillée <strong>${miseKelly.toFixed(2)} €</strong>
         <span class="muted">(${(miseKelly/bankrollRef*100).toFixed(1)} % de ${bankrollRef.toFixed(0)} €)</span></div>` : ""}
       </div>
-      <div class="rec-s rec-s-signaux">${upSignauxCarte(v, cbk, cbkR, injuryBlock)}</div>
+      <div class="rec-s rec-s-signaux">${upSignauxCarte(v, cbk, cbkR, injuryBlock)}${v.lam_home > 0 && v.lam_away > 0 && v.categorie !== "Les 2 équipes marquent" ? `<button type="button" class="pq-ouvrir">Pourquoi ce pari ?</button>` : ""}</div>
       <div class="rec-s rec-s-joue">
       <label class="rec-check" title="Cocher si tu as réellement joué ce pari">
         <input type="checkbox" class="chk placedchk" ${isPlaced ? "checked" : ""}>
