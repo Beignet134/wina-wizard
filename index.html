@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261231173429">
+<link rel="stylesheet" href="style.css?v=20261231190656">
 </head>
 <body>
 <div class="topbar">
@@ -1826,8 +1826,8 @@
       <svg class="panel-fold-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="panel-fold-body">
       <p class="muted rb-intro">Chaque pari Score exact ou Vainqueur reçoit un niveau de confiance, affiché par une pastille sur sa carte (<span class="conf-feu n3"></span> élevée, <span class="conf-feu n2"></span> moyenne, <span class="conf-feu n1"></span> faible) selon la part des critères remplis.
-        Ces critères ont été choisis le 02/12/2026 parce qu'ils allaient dans le même sens avant et après le 20/09, sur tes paris comme sur l'ensemble des value bets.
-        L'indice classe la qualité des paris retenus par tes filtres ; il ne dit pas d'en écarter.</p>
+        Deux critères ont été remplacés le 31/12/2026, car ils ne classaient rien : « Score nul » et « Ligue favorable » sont les nouveaux.
+        L'indice classe la qualité des paris retenus par vos filtres ; il ne dit pas d'en écarter.</p>
       <div class="ci-crit" id="ciCrit"></div>
       <div class="pg-kpis" id="ciKpis"></div>
       <div id="ciVerdict" class="verdict-box neutre" style="display:none;margin:.2rem 0 1rem"></div>
@@ -1835,7 +1835,17 @@
       <div id="ciMois"></div>
       <h3 class="rf-h">Par type de pari</h3>
       <div id="ciCat"></div>
-      <p class="cal-note">Mêmes filtres et mêmes mises que le reste de DC rétrospectif. Les paris d'avant le 02/12/2026 ont servi à choisir les critères : le vrai test, ce sont les paris d'après, comptés à part dans la ligne « Depuis le 02/12 ».</p>
+      <h3 class="rf-h">Et si la mise suivait l'indice ?</h3>
+      <p class="muted rb-intro">Simulation sur les mêmes paris : vos filtres ne changent pas, seule la mise change.</p>
+      <div class="ci-mises" id="ciMises">
+        <label><span><span class="conf-feu n3"></span> Élevée</span><span class="ci-mise-champ"><input type="number" id="ciMise3" value="18" min="0" step="0.5" inputmode="decimal"> €</span></label>
+        <label><span><span class="conf-feu n2"></span> Moyenne</span><span class="ci-mise-champ"><input type="number" id="ciMise2" value="7.5" min="0" step="0.5" inputmode="decimal"> €</span></label>
+        <label><span><span class="conf-feu n1"></span> Faible</span><span class="ci-mise-champ"><input type="number" id="ciMise1" value="5" min="0" step="0.5" inputmode="decimal"> €</span></label>
+      </div>
+      <div id="ciSimu"></div>
+      <div id="ciSimuMois"></div>
+      <p class="cal-note">« À somme égale » : gain ramené à la même somme totale misée que votre mise actuelle. « Pire creux » : plus forte baisse cumulée, jour par jour. Un pari sans indice garde sa mise actuelle. Les résultats de 2026 sont flatteurs, car les critères ont été choisis sur ces paris.</p>
+      <p class="cal-note">Mêmes filtres et mêmes mises que le reste de DC rétrospectif. Les paris de 2026 ont servi à choisir les critères : le vrai test, ce sont ceux de 2027, comptés à part dans la ligne « Depuis le 01/01/2027 ».</p>
       </div>
     </details>
 
@@ -3778,7 +3788,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261231173542", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261231173542", APP = "app.js?v=20261231173429";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261231191045", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261231191045", APP = "app.js?v=20261231190656";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
