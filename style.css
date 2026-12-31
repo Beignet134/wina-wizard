@@ -3686,6 +3686,34 @@ i.inc { background: rgba(119,134,154,.5); } i.rac { background: var(--lime); } i
 .ov2-tuile.ov2-t-texte .v { font-size: 1.15rem; padding: .17rem 0; }
 .ov2-tuile .s { font-size: .72rem; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ov2-tuile.pos .v { color: var(--up); } .ov2-tuile.neg .v { color: var(--down); } .ov2-tuile.ov2-w .v { color: var(--gold); }
+/* Voyant Score exact (31/12/2026) */
+.ov2-voyant { margin: 0 0 1rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .3rem 1.1rem; align-items: start; }
+.ov2-feu { width: 2.5rem; height: 2.5rem; border-radius: 50%; margin-top: .1rem; background: rgba(119,134,154,.45); box-shadow: 0 0 0 4px rgba(119,134,154,.12); }
+.ov2-feu.vert { background: var(--up); box-shadow: 0 0 0 4px rgba(55,217,155,.16), 0 0 18px rgba(55,217,155,.35); }
+.ov2-feu.orange { background: var(--gold); box-shadow: 0 0 0 4px rgba(244,192,103,.18), 0 0 18px rgba(244,192,103,.38); }
+.ov2-feu.rouge { background: var(--down); box-shadow: 0 0 0 4px rgba(255,111,97,.18), 0 0 18px rgba(255,111,97,.42); }
+.ov2-v-corps { min-width: 0; }
+.ov2-v-tete { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.ov2-v-tete h2 { margin: 0; font: 700 1.05rem var(--font-display); }
+.ov2-v-seg { margin-left: auto; }
+.ov2-v-seg button { display: inline-flex; align-items: center; gap: .35rem; }
+.ov2-v-pt { width: .55rem; height: .55rem; border-radius: 50%; background: rgba(119,134,154,.55); flex: none; }
+.ov2-v-pt.vert { background: var(--up); } .ov2-v-pt.orange { background: var(--gold); } .ov2-v-pt.rouge { background: var(--down); }
+.ov2-v-niv { font: 700 .72rem var(--font-body); padding: .2rem .6rem; border-radius: 999px; background: rgba(119,134,154,.15); color: var(--ink-dim); }
+.ov2-v-niv.vert { background: rgba(55,217,155,.14); color: var(--up); }
+.ov2-v-niv.orange { background: rgba(244,192,103,.15); color: var(--gold); }
+.ov2-v-niv.rouge { background: rgba(255,111,97,.15); color: var(--down); }
+.ov2-v-msg { margin: .4rem 0 .45rem; font-size: .86rem; line-height: 1.45; color: var(--ink); max-width: 80ch; }
+.ov2-v-faits { margin: 0; font-size: .82rem; color: var(--ink-dim); }
+.ov2-v-faits b { font-family: var(--font-mono); color: var(--ink); }
+.ov2-v-barre { position: relative; height: 7px; border-radius: 999px; background: rgba(119,134,154,.16); margin: .5rem 0 .2rem; max-width: 520px; overflow: hidden; }
+.ov2-v-barre i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--cyan); border-radius: 999px; }
+.ov2-v-prog { font-size: .72rem; color: var(--ink-faint); }
+.ov2-v-seuils, .ov2-v-comp { margin: .35rem 0 0; font-size: .78rem; color: var(--ink-dim); max-width: 90ch; }
+.ov2-v-comp .vert { color: var(--up); } .ov2-v-comp .orange { color: var(--gold); } .ov2-v-comp .rouge { color: var(--down); }
+.ov2-v-aide { margin-top: .5rem; font-size: .78rem; color: var(--ink-dim); max-width: 90ch; }
+.ov2-v-aide summary { cursor: pointer; color: var(--violet); }
+.ov2-v-aide p { margin: .35rem 0 0; line-height: 1.45; }
 .ov2-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "avenir filtres" "avenir bankroll" "donnees donnees"; gap: 1rem; align-items: start; }
 .ov2-grid > .panel { margin: 0; }
 .ov2-avenir { grid-area: avenir; } .ov2-filtres { grid-area: filtres; } .ov2-bankroll { grid-area: bankroll; } .ov2-donnees { grid-area: donnees; }
@@ -3763,6 +3791,10 @@ button.ov2-dk { cursor: pointer; } button.ov2-dk:hover { border-color: var(--lin
   .ov2-grid { grid-template-columns: 1fr; grid-template-areas: "avenir" "filtres" "bankroll" "donnees"; }
 }
 @media (max-width: 720px) {
+  .ov2-voyant { gap: .3rem .7rem; }
+  .ov2-v-seg { margin-left: 0; width: 100%; }
+  .ov2-v-seg button { flex: 1 1 0; justify-content: center; font-size: .72rem; padding-left: .3rem; padding-right: .3rem; }
+  .ov2-feu { width: 1.8rem; height: 1.8rem; }
   .ov2-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
   .ov2-tuile:first-child { grid-column: 1 / -1; }
   .ov2-tuile .v { font-size: 1.25rem; }
