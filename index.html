@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261231103223">
+<link rel="stylesheet" href="style.css?v=20261231122932">
 </head>
 <body>
 <div class="topbar">
@@ -60,6 +60,8 @@
     </div>
     <!-- Refonte du 23/11/2026 : cinq tuiles cliquables, puis prochains paris, gain cumulé des filtres, bankroll et données. -->
     <div class="ov2-tuiles" id="ov2Tuiles" aria-label="Résumé"></div>
+    <!-- Voyant Score exact (31/12/2026) : réussite des Score exact depuis le 01/01/2027 face à ce qu'attendait le modèle. -->
+    <section class="panel ov2-voyant" id="ov2Voyant" aria-labelledby="ov2VoyantTitre" aria-live="polite"></section>
     <div class="ov2-grid">
       <section class="panel ov2-avenir" aria-labelledby="ov2AvenirTitre">
         <div class="ov2-tete">
@@ -3744,7 +3746,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261231103337", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261231103337", APP = "app.js?v=20261231103223";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261231123027", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261231123027", APP = "app.js?v=20261231122932";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
