@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261231132952">
+<link rel="stylesheet" href="style.css?v=20261231150627">
 </head>
 <body>
 <div class="topbar">
@@ -677,6 +677,14 @@
                 <input type="number" id="btMvtMaxNum" class="mvt-num" min="-20" max="20" step="0.1" value="0" aria-label="Borne haute, en %"><span>%</span>
                 <button type="button" class="msel-action mvt-reset" id="btMvtReset">Tout inclure</button>
               </div>
+            </div>
+            <div class="mvt-prio">
+              <label for="btDedupPrio">Sur un même match</label>
+              <select id="btDedupPrio" aria-describedby="btDedupPrioNote" title="Avec « un seul pari par match », le site garde un seul pari par match et par catégorie. Meilleure espérance : le pari à meilleure espérance l'emporte, même si sa cote a bougé. Cote inchangée d'abord : un pari dont la cote n'a pas bougé passe devant un pari dont la cote a bougé ; entre deux paris de même sorte, la meilleure espérance l'emporte. Réglage commun avec « Paris à venir ».">
+                <option value="ev" selected>Garder la meilleure espérance</option>
+                <option value="inchangee">Garder d'abord la cote inchangée</option>
+              </select>
+              <p class="muted mvt-prio-note" id="btDedupPrioNote"></p>
             </div>
           </div>
         </div>
@@ -2705,6 +2713,14 @@
                 <button type="button" class="msel-action mvt-reset" id="uMvtReset">Tout inclure</button>
               </div>
             </div>
+            <div class="mvt-prio">
+              <label for="uDedupPrio">Sur un même match</label>
+              <select id="uDedupPrio" aria-describedby="uDedupPrioNote" title="Avec « un seul pari par match », le site garde un seul pari par match et par catégorie. Meilleure espérance : le pari à meilleure espérance l'emporte, même si sa cote a bougé. Cote inchangée d'abord : un pari dont la cote n'a pas bougé passe devant un pari dont la cote a bougé ; entre deux paris de même sorte, la meilleure espérance l'emporte. Réglage commun avec « Paris à venir ».">
+                <option value="ev" selected>Garder la meilleure espérance</option>
+                <option value="inchangee">Garder d'abord la cote inchangée</option>
+              </select>
+              <p class="muted mvt-prio-note" id="uDedupPrioNote"></p>
+            </div>
           </div>
         </div>
         <div class="field">
@@ -3746,7 +3762,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261231133107", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261231133107", APP = "app.js?v=20261231132952";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20261231150812", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20261231150812", APP = "app.js?v=20261231150627";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
