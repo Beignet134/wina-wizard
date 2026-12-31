@@ -3835,14 +3835,35 @@ function upLigne(cls, icone, html, tipHtml) {
     + `<span class="rec-sig-ic" aria-hidden="true">${icone}</span><span class="rec-sig-t">${html}</span></button>`;
 }
 // ---------------------------------------------------------------------------------------------------------
-// INDICE DE CONFIANCE DU PARI (02/12/2026). Critères retenus parce qu'ils vont dans le même sens avant et après
-// le 20/09 sur tes paris ET sur l'ensemble des value bets (analyse du 02/12, 232 paris, 2 370 value bets) ; les
-// autres candidats (edge, espérance, cote, marge, accord binomiale négative, relevés…) s'inversaient.
-// Niveau = part des critères connus qui sont remplis : ≥ 2/3 élevée, ≥ 1/3 moyenne, sinon faible. Il classe la
+// INDICE DE CONFIANCE DU PARI (02/12/2026, critères revus le 31/12/2026). « Score nul » a remplacé « saison
+// entamée » et « ligue favorable » a remplacé « confirmé par le modèle complet » : ces deux-là ne classaient rien
+// (463 paris filtrés, 4 816 autres value bets). Jugement honnête : les paris à partir de CONF_DEPUIS.
+// Niveau = part des critères connus qui sont remplis : plus de 2/3 élevée, plus de 1/3 moyenne, sinon faible (2 sur 3 = moyenne). Il classe la
 // QUALITÉ des paris retenus : les niveaux moyen et faible restaient gagnants, ce n'est pas un filtre d'exclusion.
 // ---------------------------------------------------------------------------------------------------------
 const confVx = id => (VX_DEFS.find(d => d.id === id) || {val: () => null}).val;
 const confFr = (x, d) => (+x).toLocaleString("fr-FR", {maximumFractionDigits: d == null ? 2 : d});
+// Réussite passée du modèle dans la ligue : Σ (gagné − proba du marché) sur les value bets Score exact et Vainqueur
+// du rétrospectif (lecture actuelle, edge dévigué ≥ 2 %, espérance > 0, historique ≥ 10), matchs d'une date
+// STRICTEMENT antérieure à celle du pari. Ne dépend d'aucun filtre ni réglage du site. null sous 8 paris.
+const CONF_LIGUE_MIN = 8;
+let CONF_LIGUES = null;
+function confLigue(r) {
+  if (!CONF_LIGUES) {
+    CONF_LIGUES = new Map();
+    (WIZARD_DATA.dc_backtest || []).forEach(b => {
+      if (ligneOptionnelle(b) || (b.categorie !== "Score exact" && b.categorie !== "Vainqueur du match")) return;
+      if (b.p_model == null || b.edge_devig == null || b.edge_devig < 0.02 || b.p_model * b.cote <= 1) return;
+      if (Math.min(b.n_hist_dom ?? 0, b.n_hist_ext ?? 0) < 10) return;
+      const k = ligueKey(b.pays, b.ligue);
+      if (!CONF_LIGUES.has(k)) CONF_LIGUES.set(k, []);
+      CONF_LIGUES.get(k).push([b.date, (b.gagne ? 1 : 0) - (b.p_model - b.edge_devig)]);
+    });
+  }
+  let n = 0, t = 0;
+  (CONF_LIGUES.get(ligueKey(r.pays, r.ligue)) || []).forEach(([d, x]) => { if (d < r.date) { n++; t += x; } });
+  return n >= CONF_LIGUE_MIN ? t : null;
+}
 const CONF_CRITERES = {
   "Score exact": [
     {k: "ferme", nom: "Match fermé", aide: "2,4 buts attendus ou moins",
@@ -3851,17 +3872,18 @@ const CONF_CRITERES = {
      val: r => confVx("LamEcart")(r), ok: x => x <= 0.4, fmt: x => `écart de ${confFr(x)}`},
     {k: "forme", nom: "Forme stable", aide: "aucune équipe ne s'écarte de plus de 0,65 but/match de son niveau",
      val: r => confVx("Forme")(r), ok: x => x <= 0.65, fmt: x => `écart de ${confFr(x)} but/match`},
-    {k: "saison", nom: "Saison entamée", aide: "les deux équipes ont joué au moins 10 matchs cette saison",
-     val: r => confVx("Saison")(r), ok: x => x >= 10, fmt: x => `${x} matchs joués`},
+    {k: "nul", nom: "Score nul", aide: "le pari porte sur un match nul (0-0, 1-1…)",
+     val: r => { const m = /^(\d+)\s*-\s*(\d+)$/.exec(String(r.colonne || "").trim()); return m ? Math.abs(m[1] - m[2]) : null; },
+     ok: x => x === 0, fmt: x => x === 0 ? "oui" : "non"},
   ],
   "Vainqueur du match": [
     {k: "forme", nom: "Forme stable", aide: "aucune équipe ne s'écarte de plus de 0,65 but/match de son niveau",
      val: r => confVx("Forme")(r), ok: x => x <= 0.65, fmt: x => `écart de ${confFr(x)} but/match`},
     {k: "repos", nom: "Repos suffisant", aide: "les deux équipes ont au moins 6 jours de repos",
      val: r => confVx("Repos")(r), ok: x => x >= 6, fmt: x => `${x} j pour la moins reposée`},
-    {k: "accord", nom: "Confirmé par le modèle complet", aide: "la lecture Dixon-Coles complète garde au moins 4 points d'avance sur le marché",
-     val: r => (r.dc && r.dc[0] != null && r.edge_devig != null && r.p_model != null) ? r.dc[0] - (r.p_model - r.edge_devig) : null,
-     ok: x => x >= 0.04, fmt: x => `${x >= 0 ? "+" : "−"}${confFr(Math.abs(x) * 100, 1)} pts sur le marché`},
+    {k: "ligue", nom: "Ligue favorable", aide: "avant ce match, les value bets du modèle dans cette ligue ont gagné au moins aussi souvent que le marché ne le prévoyait (8 paris au minimum)",
+     val: r => confLigue(r), ok: x => x >= 0,
+     fmt: x => `${x >= 0 ? "+" : "−"}${confFr(Math.abs(x), 1)} gagné${Math.abs(x) >= 2 ? "s" : ""} par rapport au marché`},
   ],
 };
 const CONF_NOMS = {3: "élevée", 2: "moyenne", 1: "faible"};
@@ -15264,7 +15286,7 @@ function rfAppliquer(S) {
   });
 })();
 // Page « Indice de confiance » (02/12/2026)
-const CONF_DEPUIS = "2026-12-02";
+const CONF_DEPUIS = "2027-01-01";
 function renderConfiance() {
   const p = $("ciPanel");
   if (!p) return;
@@ -15285,10 +15307,11 @@ function renderConfiance() {
     return `<tr><td>${flMoisFr(m)}</td>${g.map((o, i) => `<td data-label="${CONF_NOMS[3 - i]}">${cel(o)}</td>`).join("")}</tr>`; }).join("");
   const apres = [3, 2, 1].map(n => agr(L.filter(x => x.r.date >= CONF_DEPUIS && x.niv === n)));
   $("ciMois").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Mois</th><th>${confFeu(3)} Élevée</th><th>${confFeu(2)} Moyenne</th><th>${confFeu(1)} Faible</th></tr></thead><tbody>${lignesMois}
-    <tr class="flt-total"><td>Depuis le 02/12 (vrai test)</td>${apres.map((o, i) => `<td data-label="${CONF_NOMS[3 - i]}">${cel(o)}</td>`).join("")}</tr></tbody></table>`;
+    <tr class="flt-total"><td>Depuis le 01/01/2027 (vrai test)</td>${apres.map((o, i) => `<td data-label="${CONF_NOMS[3 - i]}">${cel(o)}</td>`).join("")}</tr></tbody></table>`;
   $("ciCat").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Type de pari</th><th>${confFeu(3)} Élevée</th><th>${confFeu(2)} Moyenne</th><th>${confFeu(1)} Faible</th></tr></thead><tbody>${Object.keys(CONF_CRITERES).map(cat =>
     `<tr><td>${cat}</td>${[3, 2, 1].map(n => `<td data-label="${CONF_NOMS[n]}">${cel(agr(L.filter(x => x.cat === cat && x.niv === n)))}</td>`).join("")}</tr>`).join("")}</tbody></table>`
     + (sans ? `<p class="cal-note">${sans} pari${sans > 1 ? "s" : ""} sans indice (autres types de pari, ou aucun critère connu).</p>` : "");
+  renderConfMises(L);
   // verdict
   const vb = $("ciVerdict"), A = apres.reduce((s, o) => s + o.n, 0);
   let cls = "neutre", txt;
@@ -15299,11 +15322,41 @@ function renderConfiance() {
     const part = tot > 0 ? N[0].net / tot : null;
     txt = `<strong>Confiance élevée : ${fmtPct(N[0].roi)} sur ${N[0].n} paris, contre ${autres.n ? fmtPct(autres.roi) : "—"} pour les autres</strong>${part != null && part > 0 ? ` ; ${Math.round(part * 100)} % du gain vient de ces paris` : ""}. Meilleure que les autres ${bons} mois sur ${compares}.`;
     cls = (N[0].roi > (autres.roi ?? -Infinity) && bons === compares && compares >= 2) ? "bon" : "neutre";
-    txt += A >= 30 ? "" : ` <span class="muted">Ces mois ont servi à choisir les critères : le jugement honnête viendra des paris d'après le 02/12 (${A} pour l'instant).</span>`;
+    txt += A >= 30 ? "" : ` <span class="muted">Ces mois ont servi à choisir les critères : le jugement honnête viendra des paris à partir du 01/01/2027 (${A} pour l'instant).</span>`;
   }
   vb.className = "verdict-box " + cls; vb.innerHTML = txt; vb.style.display = "";
 }
+// « Et si la mise suivait l'indice ? » (31/12/2026) : mêmes paris, mise propre à chaque niveau, comparée à la mise
+// réglée dans la page (fixe ou Kelly). L : lignes préparées par renderConfiance ({r, niv, m, v, mois}).
+let CONF_SIMU_LIGNES = [];
+function confSimuler(L, miseDe) {
+  const jours = new Map(); let net = 0, mise = 0;
+  L.forEach(x => { const m = miseDe(x), g = x.r.profit * m; net += g; mise += m; jours.set(x.r.date, (jours.get(x.r.date) || 0) + g); });
+  let cumul = 0, haut = 0, creux = 0;
+  [...jours.keys()].sort().forEach(d => { cumul += jours.get(d); haut = Math.max(haut, cumul); creux = Math.max(creux, haut - cumul); });
+  return {n: L.length, net, mise, creux, roi: mise ? net / mise : null};
+}
+function renderConfMises(L) {
+  if (L) CONF_SIMU_LIGNES = L; else L = CONF_SIMU_LIGNES;
+  const M = {}; [1, 2, 3].forEach(n => { const v = parseFloat($("ciMise" + n).value); M[n] = v >= 0 ? v : 0; });
+  const actuelle = x => x.m, indice = x => x.niv ? M[x.niv] : x.m;
+  const eur = v => Math.round(v).toLocaleString("fr-FR") + " €", gain = v => `<strong class="${v >= 0 ? "pos" : "neg"}">${blE(v)}</strong>`;
+  const nomIndice = [3, 2, 1].map(n => confFr(M[n])).join(" / ") + " €";
+  const bloc = (titre, S) => {
+    if (!S.length) return `<tr class="ci-simu-titre"><td colspan="6">${titre} <span class="muted">· aucun pari pour l'instant</span></td></tr>`;
+    const a = confSimuler(S, actuelle), b = confSimuler(S, indice);
+    const l = (nom, o) => `<tr><td>${nom}</td><td data-label="Gain">${gain(o.net)}</td><td data-label="Total misé">${eur(o.mise)}</td><td data-label="ROI">${fmtPct(o.roi)}</td><td data-label="Pire creux">${eur(o.creux)}</td><td data-label="Gain à somme égale">${o.mise ? blE(o.net * a.mise / o.mise) : "—"}</td></tr>`;
+    return `<tr class="ci-simu-titre"><td colspan="6">${titre} <span class="muted">· ${S.length} pari${S.length > 1 ? "s" : ""}</span></td></tr>${l("Mise actuelle", a)}${l("Selon l'indice : " + nomIndice, b)}`;
+  };
+  $("ciSimu").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Mise</th><th>Gain</th><th>Total misé</th><th>ROI</th><th>Pire creux</th><th>Gain à somme égale</th></tr></thead><tbody>${bloc("Tous les paris", L)}${bloc("Depuis le 01/01/2027 (vrai test)", L.filter(x => x.r.date >= CONF_DEPUIS))}</tbody></table>`;
+  const mois = [...new Set(L.map(x => x.mois).filter(Boolean))].sort();
+  $("ciSimuMois").innerHTML = `<table class="cal-table flt-tab"><thead><tr><th>Mois</th><th>Mise actuelle</th><th>Selon l'indice</th><th>Écart</th></tr></thead><tbody>${mois.map(m => {
+    const S = L.filter(x => x.mois === m), a = confSimuler(S, actuelle), b = confSimuler(S, indice);
+    const c = o => `<span>${gain(o.net)} <small>misé ${eur(o.mise)}</small></span>`;
+    return `<tr><td>${flMoisFr(m)}</td><td data-label="Mise actuelle">${c(a)}</td><td data-label="Selon l'indice">${c(b)}</td><td data-label="Écart">${gain(b.net - a.net)}</td></tr>`; }).join("")}</tbody></table>`;
+}
 (function initConfiance() {
+  [1, 2, 3].forEach(n => { const el = $("ciMise" + n); if (el) el.addEventListener("input", () => renderConfMises()); });
   const p = $("ciPanel");
   if (p) p.addEventListener("toggle", () => { if (p.open) renderConfiance(); });
 })();
