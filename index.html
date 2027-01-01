@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20270101133248">
+<link rel="stylesheet" href="style.css?v=20270101144350">
 </head>
 <body>
 <div class="topbar">
@@ -1271,6 +1271,16 @@
         échantillon inférieur à <span id="btHistSeuilTxt">5</span> paris : la teinte reste lisible, mais
         ce petit volume ne permet pas de tirer une conclusion solide.
       </p>
+      <div class="hist-bornes">
+        <label for="btHistBornes">Début de chaque tranche</label>
+        <input type="text" id="btHistBornes" value="5, 10, 15, 20, 25, 30" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="btHistBornesErr">
+        <div class="cbk-seg" role="group" aria-label="Découpages tout prêts">
+          <button type="button" data-hist-bornes="5,10,15,20,25,30" aria-pressed="true">Par défaut</button>
+          <button type="button" data-hist-bornes="20,25,30,35,40,50" aria-pressed="false">Détail au-dessus de 30</button>
+          <button type="button" data-hist-bornes="5,30" aria-pressed="false">Avant / après 30</button>
+        </div>
+        <p id="btHistBornesErr" class="hist-bornes-err" role="status"></p>
+      </div>
       <p class="muted" id="btHistActive" style="display:none; font-size:.85rem; margin:0 0 .7rem"></p>
       <div class="tablewrap">
         <div class="chart-holder" id="btHistHolder">
@@ -3792,7 +3802,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20270101133346", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20270101133346", APP = "app.js?v=20270101133248";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20270101144507", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20270101144507", APP = "app.js?v=20270101144350";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
