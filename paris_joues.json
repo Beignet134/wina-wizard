@@ -1047,6 +1047,17 @@
   "mise": 5,
   "maj": 1797687903827
  },
+ "2027-01-01|Briton Ferry Llansawel - Haverfordwest County|0 - 1": {
+  "cote": 10.25,
+  "cote_confirmee": false,
+  "site": "betclic",
+  "cote_capturee": 10.25,
+  "ts": "2027-01-01T14:21:10",
+  "kickoff": "2027-01-01T15:30:00",
+  "capture_iso": "2027-01-01T13:31:53.475912",
+  "mise": 10,
+  "maj": 1798809670738
+ },
  "2027-01-02|Bnei Sakhnin - Hapoel Haifa|draw": {
   "supprime": true,
   "maj": 1798754894966
