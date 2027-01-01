@@ -464,7 +464,7 @@ function selectionsExclues(prefixe) {
 // estimer leurs forces (n_hist_dom = matchs à domicile de l'équipe qui reçoit,
 // n_hist_ext = matchs à l'extérieur de celle qui se déplace, les mêmes
 // compteurs que la matrice). Réglage commun aux deux pages (btHistMin /
-// uHistMin, synchronisés par lierFiltres), 30 par défaut, 0 = pas de minimum.
+// uHistMin, synchronisés par lierFiltres), 25 par défaut depuis le 01/01/2027 (30 avant), 0 = pas de minimum.
 // Même règle que les alertes téléphone (ALERTES_FILTRES « historique_min »).
 // Un pari sans compteur ne passe pas un minimum actif.
 function histMinimum(prefixe) {
@@ -8125,7 +8125,8 @@ function mettreAJourBadgesCategorie(prefixe, verdicts, contexte) {
    Gain chez un autre site : sans la garantie « 2 buts d'écart » propre à Winamax (gagne_sans_garantie). */
 const COTE_JOUEE_LS = "ww_cote_jouee_v1";
 const COTE_JOUEE = (() => {
-  const def = {site: "winamax", portee: "se", manque: "garder"};
+  // Défaut depuis le 01/01/2027 (filtres de l'utilisateur) : meilleure cote, pour tous les paris.
+  const def = {site: "meilleur", portee: "tout", manque: "garder"};
   try { const o = JSON.parse(localStorage.getItem(COTE_JOUEE_LS) || "null"); return o ? Object.assign(def, o) : def; }
   catch (e) { return def; }
 })();
@@ -8799,7 +8800,7 @@ function renderBtActiveFilters(rowsFiltrees) {
     add("Sélections nationales", "exclues",
       "Ligue des Nations, qualifications, amicaux internationaux… écartés (décochez « Exclure les sélections nationales » pour les inclure)");
   }
-  // Actif par défaut lui aussi (30 matchs) : même raison.
+  // Actif par défaut lui aussi (25 matchs) : même raison.
   if (histMinimum("bt")) {
     add("Historique minimum", `${histMinimum("bt")} matchs par équipe`,
       "Les deux équipes ont au moins ce nombre de matchs dans leur compétition : à domicile pour celle qui reçoit, à l'extérieur pour celle qui se déplace");
@@ -19002,7 +19003,7 @@ const JA_TEXTES = {
   nuit: "match pendant les heures de sommeil (ancien réglage)",
   echec: "notification en échec (ntfy)",
   releve_vieux: "relevé Winamax de plus de 2 h au moment de l'envoi : chaîne trop longue",
-  historique: "moins de 30 matchs d'historique à ce moment-là",
+  historique: "pas assez de matchs d'historique à ce moment-là (25 au moins, 30 avant le 01/01/2027)",
   releves: "un seul relevé de cote au dernier passage",
   mouvement: "au dernier passage avant le match, la cote avait bougé",
   forces: "attaque ou défense hors bornes au dernier passage",
@@ -21452,6 +21453,145 @@ function blRenderOu(D) {
 })();
 
 
+/* ================= PAGE — SUIVI 2027 (01/01/2027) =================
+   Filtres de l'utilisateur figés au 01/01/2027, jugés sur les seuls matchs joués ensuite. Les paris sont calculés une
+   fois, peu après le chargement : les contrôles du panneau reçoivent les valeurs de SV_FIGE le temps du calcul, puis
+   reprendront les leurs. Changer les filtres ensuite n'a donc aucun effet ici. Ne pas modifier SV_FIGE : c'est tout
+   l'intérêt de la page. */
+const SV_DEBUT = "2027-01-01", SV_OBJECTIF = 100, SV_MISE = 10, SV_MIN = 30, SV_Z = 1.645;
+const SV_FIGE = {
+  valeurs: {btDateDebut: "", btDateFin: "", btFilter: "", btHistMin: "25", btCoteMin: "1", btCoteMax: "100", btMvtMin: "-0.5", btMvtMax: "0",
+    btDedup: "1", btDedupPrio: "inchangee", btMoment: "", btCoteJouee: "meilleur", btCoteJoueePortee: "tout", btCoteJoueeManque: "garder",
+    btEdge_se: "0.02", btEvPos_se: "0", btEvMax_se: "0.5", btAttSeMin: "0.5", btAttSeMax: "1.05", btDefSeMin: "0.5", btDefSeMax: "1.8",
+    btEdge_vm: "0.02", btEvPos_vm: "0", btEvMax_vm: "0.5", btProbaModele_vm: "0", btGarantie_vm: "1",
+    btCbkEv: "-999", btCbkGain: "0", btCbkRang: "", btCbkDesac: "", btCbkMatch: "", btCbkSans: "garder", btCbkEcart: "6",
+    btVxConf: "", btVxLamTot: "", btVxLamEcart: "", btVxRepos: "", btVxTreve: "", btVxSaison: "", btVxNouveau: "", btVxForme: "",
+    btDefense: "act", btAccord: "non", btDevig: "1", btEnrichi: "sans", btLoi: "poisson", btCalib: "0", btPred: ""},
+  // Lecture du modèle : appliquée aux données, pas aux filtres. Si elle a déjà été changée, on demande de recharger.
+  lecture: {btForces: "act", btAbs: "oui", btRho: "act", btDevigMeth: "prop", btNiveau: "cor", btSaison: "non", btAlpha: "1"},
+  categories: ["Score exact", "Vainqueur du match"],
+};
+let SV_PARIS = null, SV_PER = "2027", SV_ETAT = "";
+function svPreparer() {
+  if (SV_PARIS) return SV_PARIS;
+  if (Object.entries(SV_FIGE.lecture).some(([id, v]) => $(id) && $(id).value !== v)) { SV_ETAT = "lecture"; return null; }
+  const avant = [];
+  const poser = (el, prop, v) => { if (el && el[prop] !== v) { avant.push([el, prop, el[prop]]); el[prop] = v; } };
+  try {
+    Object.entries(SV_FIGE.valeurs).forEach(([id, v]) => poser($(id), "value", v));
+    document.querySelectorAll(".btCatChk").forEach(c => poser(c, "checked", SV_FIGE.categories.includes(c.value)));
+    document.querySelectorAll(".btIssueVmChk").forEach(c => poser(c, "checked", true));
+    document.querySelectorAll(".btScoreExChk, .btLigueChk").forEach(c => poser(c, "checked", false));
+    poser($("btExclSel"), "checked", true);
+    SV_PARIS = btFiltered().map(r => {
+      const o = r.orig || r, q = Math.min(.97, Math.max(.003, o.edge_devig != null ? o.p_model - o.edge_devig : 1 / (o.cote * 1.15)));
+      return {date: r.date, match: r.match, ligue: r.ligue, cat: r.categorie, colonne: r.colonne, score: r.score_reel, cote: r.cote,
+        site: r.site_joue || "winamax", net: r.profit * SV_MISE, wina: o.profit * SV_MISE, gagne: r.profit > 0,
+        sans: SV_MISE * (q * r.cote - 1), v: Math.pow(SV_MISE * r.cote, 2) * q * (1 - q)};
+    }).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    SV_ETAT = "";
+  } finally {
+    avant.reverse().forEach(([el, prop, v]) => { el[prop] = v; });
+    coteJoueeLireControles(false);
+  }
+  return SV_PARIS;
+}
+const svEur = v => Math.abs(v) < .05 ? "0 €" : (v < 0 ? "−" : "+") + Math.round(Math.abs(v)).toLocaleString("fr-FR") + " €";
+const svJour = d => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const svCls = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
+function svEcartJours(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); }
+// Voyant : net observé contre « aucun avantage » et contre le rythme de l'objectif, avec l'écart-type des paris joués.
+function svJuger(L, jours) {
+  const net = L.reduce((s, x) => s + x.net, 0), sans = L.reduce((s, x) => s + x.sans, 0), et = Math.sqrt(L.reduce((s, x) => s + x.v, 0));
+  const obj = SV_OBJECTIF * jours / 30.44, haut = Math.max(0, sans + SV_Z * et), bas = obj - SV_Z * et;
+  let etat = "normal";
+  if (L.length < SV_MIN) etat = "tot";
+  else if (net > haut && net < bas) etat = "sous";
+  else if (net > haut) etat = "bon";
+  else if (net < bas) etat = "mauvais";
+  return {net, sans, et, obj, haut, bas, etat};
+}
+function svCourbe(L, debut, fin, objectif) {
+  const etroit = window.innerWidth <= 640, W = etroit ? 380 : 760, H = etroit ? 230 : 250, g = etroit ? 42 : 52, d = etroit ? 8 : 14, h = 16, b = 28, T = Math.max(1, svEcartJours(debut, fin));
+  const jours = new Map(); L.forEach(x => jours.set(x.date, (jours.get(x.date) || 0) + x.net));
+  let c = 0; const P = [{t: 0, v: 0, d: debut, g: null}];
+  [...jours.keys()].sort().forEach(k => { c += jours.get(k); P.push({t: svEcartJours(debut, k) + 1, v: c, d: k, g: jours.get(k)}); });
+  const Tm = Math.max(T + 1, P[P.length - 1].t), oFin = SV_OBJECTIF * Tm / 30.44;
+  const vs = P.map(x => x.v).concat([0, objectif ? oFin : 0]); let lo = Math.min(...vs), hi = Math.max(...vs); const m = Math.max(20, (hi - lo) * .08); lo -= lo < 0 ? m : 0; hi += m;
+  const brut = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(brut))), pas = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= brut);
+  const X = t => g + (W - g - d) * t / Tm, Y = v => h + (H - h - b) * (hi - v) / (hi - lo);
+  let s = "";
+  for (let v = Math.ceil(lo / pas) * pas; v <= hi; v += pas) s += `<line x1="${g}" x2="${W - d}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="sv-gr${Math.abs(v) < 1e-9 ? " sv-zero" : ""}"/><text x="${g - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="sv-ax">${(Math.round(v) || 0).toLocaleString("fr-FR")}</text>`;
+  const a = new Date(debut + "T00:00:00Z"); const reps = [];
+  for (let k = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), 1)); ; k.setUTCMonth(k.getUTCMonth() + 1)) { const iso = k.toISOString().slice(0, 10), t = svEcartJours(debut, iso); if (t > Tm) break; if (t >= 0) reps.push([t, flMoisFr(iso.slice(0, 7)).split(" ")[0]]); }
+  const saut = Math.ceil(reps.length / (etroit ? 6 : 8)) || 1;
+  reps.forEach(([t, n], i) => { if (i % saut === 0) s += `<text x="${X(t).toFixed(1)}" y="${H - 8}" text-anchor="${t < Tm * .03 ? "start" : "middle"}" class="sv-ax">${n}</text>`; });
+  if (objectif) s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(Tm)}" y2="${Y(oFin)}" class="sv-obj"/>`;
+  s += `<path d="${P.map((x, i) => (i ? "L" : "M") + X(x.t).toFixed(1) + " " + Y(x.v).toFixed(1)).join("")}" class="sv-net"/>`;
+  const z = P[P.length - 1]; s += `<circle cx="${X(z.t)}" cy="${Y(z.v)}" r="4" class="sv-pt"/><g class="sv-sur" hidden><line y1="${h}" y2="${H - b}" class="sv-rep"/><circle r="5" class="sv-pt"/></g>`;
+  const box = $("svCourbe");
+  box.innerHTML = `<div class="sv-graphe"><div class="sv-leg"><span><i class="sv-l-net"></i>Votre gain cumulé</span>${objectif ? '<span><i class="sv-l-obj"></i>Rythme de 100 € par mois</span>' : ""}</div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gain cumulé : ${svEur(z.v)} au ${svJour(z.d)}">${s}</svg><div class="sv-bulle" hidden></div></div>`;
+  const svg = box.querySelector("svg"), sur = box.querySelector(".sv-sur"), bulle = box.querySelector(".sv-bulle");
+  const bouge = e => { const R = svg.getBoundingClientRect(), x = (e.clientX - R.left) * W / R.width; let q = P[0]; P.forEach(k => { if (Math.abs(X(k.t) - x) < Math.abs(X(q.t) - x)) q = k; });
+    sur.removeAttribute("hidden"); sur.querySelector("line").setAttribute("x1", X(q.t)); sur.querySelector("line").setAttribute("x2", X(q.t)); sur.querySelector("circle").setAttribute("cx", X(q.t)); sur.querySelector("circle").setAttribute("cy", Y(q.v));
+    bulle.hidden = false; bulle.innerHTML = `<strong>${svEur(q.v)}</strong><span>${svJour(q.d)}${q.g != null ? ` · ce jour ${svEur(q.g)}` : " · départ"}</span>`;
+    const px = X(q.t) * R.width / W; bulle.style.left = Math.min(Math.max(px, 62), R.width - 62) + "px"; };
+  svg.addEventListener("pointermove", bouge); svg.addEventListener("pointerdown", bouge);
+  svg.addEventListener("pointerleave", () => { sur.setAttribute("hidden", ""); bulle.hidden = true; });
+}
+function renderSuivi() {
+  if (!$("svPanel")) return;
+  const tous = svPreparer(), V = $("svVoyant");
+  const vider = () => ["svKpis", "svCourbe", "svMois", "svDerniers"].forEach(id => { $(id).innerHTML = ""; }); 
+  if (!tous) { vider(); V.innerHTML = `<div class="sv-voy"><span class="sv-feu"></span><div><strong>Rechargez la page</strong><p>La lecture du modèle a été changée dans les filtres. Ce suivi se calcule avec la lecture du 1er janvier : rechargez la page pour le revoir.</p></div></div>`; return; }
+  const neuf = SV_PER === "2027", L = tous.filter(x => neuf ? x.date >= SV_DEBUT : x.date < SV_DEBUT);
+  document.querySelectorAll("#svPeriode [data-sv-per]").forEach(b => { const on = b.dataset.svPer === SV_PER; b.classList.toggle("is-active", on); b.setAttribute("aria-pressed", String(on)); });
+  const R26 = tous.filter(x => x.date < SV_DEBUT), net26 = R26.reduce((s, x) => s + x.net, 0);
+  if (!L.length) {
+    vider(); $("svKpis").hidden = true;
+    V.innerHTML = `<div class="sv-voy"><span class="sv-feu"></span><div><strong>En attente du premier pari</strong><p>Aucun pari terminé depuis le 1er janvier. Le premier apparaîtra à la mise à jour qui suit le match. Pour voir à quoi ressemblera la page, choisissez « 2026, pour comparer » (${svEur(net26)} sur ${R26.length} paris).</p></div></div>`;
+    return;
+  }
+  const debut = neuf ? SV_DEBUT : L[0].date, maj = String(WIZARD_DATA.generated_iso || "").slice(0, 10), dernier = L[L.length - 1].date;
+  const fin = neuf && /^\d{4}-\d\d-\d\d$/.test(maj) && maj > dernier ? maj : dernier, jours = svEcartJours(debut, fin) + 1, J = svJuger(L, jours), pl = L.length > 1 ? "s" : "";
+  const sur20 = "moins d'une fois sur 20";
+  const T = {
+    tot: ["", "Trop tôt pour juger", `${L.length} pari${pl} terminé${pl}. Le voyant se prononce à partir de ${SV_MIN} : avant, le hasard décide presque de tout.`],
+    normal: ["normal", "Normal", `Avec ${L.length} paris, tout résultat entre ${svEur(J.bas)} et ${svEur(J.haut)} est compatible avec la part de hasard. Continuez sans rien changer.`],
+    bon: ["bon", "Bon", `Avec des filtres sans aucun avantage, vous auriez dépassé ${svEur(J.haut)} ${sur20}. Continuez sans rien changer.`],
+    sous: ["normal", "Positif, mais sous l'objectif", `Vos filtres semblent avoir un avantage, mais plus petit que 100 € par mois.`],
+    mauvais: ["mauvais", "Inquiétant", `Des filtres qui valent 100 € par mois tomberaient sous ${svEur(J.bas)} ${sur20}. Baissez vos mises et réexaminez vos filtres avant de continuer.`],
+  }[J.etat];
+  V.innerHTML = neuf ? `<div class="sv-voy ${T[0]}"><span class="sv-feu"></span><div><strong>${T[1]}</strong><p>${T[2]}</p></div></div>`
+    : `<div class="sv-voy"><span class="sv-feu"></span><div><strong>Période de réglage : ne compte pas</strong><p>Vos filtres ont été choisis en regardant ces matchs. Ce résultat est donc flatteur : il sert de point de comparaison, pas de preuve.</p></div></div>`;
+  const gagnes = L.filter(x => x.gagne).length, wina = L.reduce((s, x) => s + x.wina, 0);
+  let c = 0, haut = 0, creux = 0; const parJour = new Map(); L.forEach(x => parJour.set(x.date, (parJour.get(x.date) || 0) + x.net)); [...parJour.values()].forEach(v => { c += v; haut = Math.max(haut, c); creux = Math.max(creux, haut - c); });
+  $("svKpis").hidden = false;
+  const moy = J.net / (jours / 30.44);
+  pgKpis($("svKpis"), [
+    {k: neuf ? "Gain en 2027" : "Gain en 2026", v: svEur(J.net), cls: svCls(J.net), s: `${L.length} pari${pl}, ${gagnes} gagné${gagnes > 1 ? "s" : ""}`},
+    {k: "Moyenne par mois", v: jours >= 28 ? svEur(moy) : "—", cls: jours >= 28 ? svCls(moy) : "", s: jours >= 28 ? "objectif : 100 €" : "affichée après 4 semaines"},
+    {k: "Tout chez Winamax", v: svEur(wina), cls: svCls(wina), s: "mêmes paris, sans changer de site"},
+    {k: "Pire creux", v: creux ? svEur(-creux) : "0 €", s: "plus forte baisse depuis un sommet"}]);
+  svCourbe(L, debut, fin, true);
+  const mois = [...new Set(L.map(x => x.date.slice(0, 7)))].sort(), enCours = fin.slice(0, 7); let cum = 0;
+  $("svMois").innerHTML = `<h3 class="rf-h">Mois par mois</h3><table class="cal-table flt-tab"><thead><tr><th>Mois</th><th>Paris</th><th>Gagnés</th><th>Gain</th><th>Tout Winamax</th><th>Objectif 100 €</th><th>Cumul</th></tr></thead><tbody>${mois.map(k => {
+    const S = L.filter(x => x.date.slice(0, 7) === k), n = S.reduce((s, x) => s + x.net, 0), w = S.reduce((s, x) => s + x.wina, 0); cum += n;
+    const but = n >= SV_OBJECTIF ? '<span class="pos">atteint</span>' : neuf && k === enCours ? '<span class="muted">mois en cours</span>' : `<span>manque ${Math.round(SV_OBJECTIF - n).toLocaleString("fr-FR")} €</span>`;
+    return `<tr><td>${flMoisFr(k)}</td><td data-label="Paris">${S.length}</td><td data-label="Gagnés">${S.filter(x => x.gagne).length}</td><td data-label="Gain"><strong class="${svCls(n)}">${svEur(n)}</strong></td><td data-label="Tout Winamax">${svEur(w)}</td><td data-label="Objectif 100 €">${but}</td><td data-label="Cumul">${svEur(cum)}</td></tr>`; }).join("")}</tbody></table>`;
+  const nomPari = x => x.cat === "Score exact" ? "Score " + x.colonne : ({homeWin: "Domicile", draw: "Nul", awayWin: "Extérieur"}[x.colonne] || x.colonne);
+  $("svDerniers").innerHTML = `<h3 class="rf-h">Derniers paris</h3><table class="cal-table flt-tab"><thead><tr><th>Match</th><th>Date</th><th>Pari</th><th>Cote</th><th>Site</th><th>Résultat</th><th>Gain</th></tr></thead><tbody>${L.slice(-10).reverse().map(x =>
+    `<tr><td>${cbkEsc(x.match)}</td><td data-label="Date">${svJour(x.date)}</td><td data-label="Pari">${cbkEsc(nomPari(x))}</td><td data-label="Cote">${x.cote.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td><td data-label="Site">${cbkEsc(CBK_NOMS[x.site] || x.site)}</td><td data-label="Résultat">${cbkEsc(x.score || "—")}</td><td data-label="Gain"><strong class="${svCls(x.net)}">${svEur(x.net)}</strong></td></tr>`).join("")}</tbody></table>`;
+}
+(function initSuivi() {
+  if (!$("svPanel")) return;
+  document.querySelectorAll("#svPeriode [data-sv-per]").forEach(b => b.addEventListener("click", () => { SV_PER = b.dataset.svPer; renderSuivi(); }));
+  $("svPanel").addEventListener("toggle", () => { if ($("svPanel").open) renderSuivi(); });
+  // Calculé tôt, avant que les filtres ou la lecture du modèle ne soient changés.
+  setTimeout(() => { try { svPreparer(); if (window.WW_DV_SEC === "suivi") renderSuivi(); } catch (e) { /* recalculé à l'ouverture de la page */ } }, 1200);
+})();
+
 /* ================= PAGE — DC RÉTROSPECTIF v2 (23/11/2026) =================
    Même contenu que DC rétrospectif, rangé autrement : bandeau fixe, sommaire, une section à la fois. Les panneaux
    sont déplacés ici à l'ouverture de l'onglet et remis à leur place en le quittant (comme « Bilan des filtres »). */
@@ -21469,6 +21609,7 @@ const DV_SECTIONS = {
   lect: () => [$("panelLecturesForces")],
   fiabligue: () => [$("btFiabLigues") && $("btFiabLigues").closest("details")],
   confiance: () => [$("ciPanel")],
+  suivi: () => [$("svPanel")],
   robuste: () => [$("rbPanel")],
   recherche: () => [$("rfPanel")],
   fatigue: () => [$("btFatiguePanel")],
@@ -21522,6 +21663,7 @@ function dvMontrer() {
   setTimeout(() => { if (window.redessinerPageActive) window.redessinerPageActive(); }, 60);
   if (DV_SEC === "robuste" && typeof renderRobustesse === "function") setTimeout(() => { try { renderRobustesse(true); } catch (e) { /* rien */ } }, 90);
   if (DV_SEC === "recherche" && typeof renderRecherche === "function") setTimeout(() => { try { renderRecherche(true); } catch (e) { /* rien */ } }, 90);
+  if (DV_SEC === "suivi" && typeof renderSuivi === "function") setTimeout(() => { try { renderSuivi(); } catch (e) { /* rien */ } }, 30);
   if (DV_SEC === "confiance" && typeof renderConfiance === "function") setTimeout(() => { try { renderConfiance(); } catch (e) { /* rien */ } }, 90);
 }
 function dvMaj() {
