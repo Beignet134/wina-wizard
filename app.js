@@ -21675,7 +21675,7 @@ function renderSuivi() {
    part des matchs (avec assez d'historique) devenus un pari avec les filtres du moment sur CA_FENETRE jours, ramenée
    vers la moyenne générale quand il y a peu de matchs (CA_K). */
 const CA_PAUSE = 24, CA_FENETRE = 90, CA_K = 25;
-const CA = {mois: null, jour: null, portee: "tous", hist: true, periode: "avenir", tout: false, base: null, P: null};
+const CA = {mois: null, jour: null, portee: "tous", hist: true, periode: "avenir", tout: false, jours: false, base: null, P: null};
 const caT = d => Date.parse(d + "T00:00:00Z");
 const caPlus = (d, n) => new Date(caT(d) + n * 864e5).toISOString().slice(0, 10);
 const caEcart = (a, b) => Math.round((caT(b) - caT(a)) / 864e5);
@@ -21738,21 +21738,15 @@ function caJour(d) {
   return o;
 }
 const caNom = c => `${c.pays} · ${c.ligue.replace(/[®™]/g, "")}`;
-function caListe(L, n) { return L.slice(0, n).join("") + (L.length > n ? `<details class="ca-plus"><summary>+ ${L.length - n}</summary><div class="ca-puces">${L.slice(n).join("")}</div></details>` : ""); }
 
 function caSemaine(lundi) {
-  const B = CA.base, P = CA.P, dim = caPlus(lundi, 6), dans = d => d >= lundi && d <= dim;
-  const tous = B.comps.filter(c => c.type === "C" && caOk(c.i));
-  const rep = [], arr = [];
-  tous.forEach(c => c.pauses.forEach(([a, b]) => { if (dans(b)) rep.push([c, b]); if (dans(a)) arr.push([c, b]); }));
+  const B = CA.base, dim = caPlus(lundi, 6);
   const connue = lundi <= B.fin || lundi < B.D.auj;
   const treves = B.D.treves.filter(([a, b]) => a <= dim && b >= lundi), tournois = B.D.tournois.filter(([a, b]) => a <= dim && b >= lundi);
-  const n = window.innerWidth <= 640 ? 3 : 6, lig = [];
+  const lig = [];
   if (treves.length) lig.push(`<div class="ca-l ca-treve"><b>Trêve internationale</b><span>${treves.map(([a, b]) => `du ${caCourt(a)} au ${caCourt(b)}`).join(", ")} : beaucoup de championnats s'arrêtent.</span></div>`);
   if (tournois.length) lig.push(`<div class="ca-l ca-treve"><b>Sélections</b><span>${tournois.map(([a, b, t]) => `${cbkEsc(t)} (${caCourt(a)} au ${caCourt(b)})`).join(", ")}</span></div>`);
   if (!connue) lig.push(`<div class="ca-l"><b>Calendrier pas encore lu</b></div>`);
-  if (rep.length) lig.push(`<div class="ca-l"><b class="pos">Reprise</b><div class="ca-puces">${caListe(rep.map(([c, d]) => `<span class="ca-puce ca-rep">${cbkEsc(caNom(c))} <b>le ${caCourt(d)}</b></span>`), n)}</div></div>`);
-  if (arr.length) lig.push(`<div class="ca-l"><b class="ca-or">Derniers matchs avant une pause</b><div class="ca-puces">${caListe(arr.map(([c, d]) => `<span class="ca-puce">${cbkEsc(caNom(c))} <b>retour le ${caCourt(d)}</b></span>`), n)}</div></div>`);
   return lig.length ? `<div class="ca-bande">${lig.join("")}</div>` : `<div class="ca-vide"></div>`;
 }
 // Compétitions d'un jour, avec leur nombre de matchs, rangées par pays.
@@ -21764,10 +21758,18 @@ function caCompsJour(d) {
   return [["championnat", L.filter(x => x.c.type === "C")], ["coupe", L.filter(x => x.c.type === "K")]].filter(([, l]) => l.length);
 }
 const caListeComps = d => caCompsJour(d).map(([mot, l]) => `<h4>${caPl(l.length, mot)}</h4><ul${l.length > 30 ? ' class="ca-3c"' : l.length > 10 ? ' class="ca-2c"' : ""}>${l.map(x => `<li><span>${cbkEsc(caNom(x.c))}</span><b>${x.n}</b></li>`).join("")}</ul>`).join("");
+// Championnats qui reprennent ce jour-là, et ceux qui jouent leur dernier match avant une pause.
+function caReprises(d) {
+  const rep = [], arr = [];
+  CA.base.comps.forEach(c => { if (c.type === "C" && caOk(c.i)) c.pauses.forEach(([a, b]) => { if (b === d) rep.push(c); if (a === d) arr.push([c, b]); }); });
+  const bloc = (titre, cls, l) => l.length ? `<h4 class="${cls}">${titre}</h4><ul${l.length > 10 ? ' class="ca-2c"' : ""}>${l.join("")}</ul>` : "";
+  return bloc("Reprise", "ca-t-rep", rep.map(c => `<li><span>${cbkEsc(caNom(c))}</span></li>`))
+    + bloc("Dernier match avant une pause", "ca-t-arr", arr.map(([c, b]) => `<li><span>${cbkEsc(caNom(c))}</span><b>retour le ${caCourt(b)}</b></li>`));
+}
 // Infobulle au survol d'un jour (souris ou clavier) ; sur téléphone, la même liste est dans le détail du jour.
 function caBulle(el) {
   let b = $("caBulle");
-  const html = el ? caListeComps(el.dataset.caJour) : "";
+  const html = el ? caReprises(el.dataset.caJour) + caListeComps(el.dataset.caJour) : "";
   if (!html) { if (b) b.hidden = true; return; }
   if (!b) { b = document.createElement("div"); b.id = "caBulle"; b.className = "ca-bulle"; b.setAttribute("role", "tooltip"); document.body.appendChild(b); }
   b.innerHTML = `<strong>${caMaj(caLong(el.dataset.caJour))}</strong>${html}`; b.hidden = false;
@@ -21815,10 +21817,12 @@ function caDetail(defiler) {
   const Z = $("caJour"), d = CA.jour;
   if (!d) { Z.hidden = true; return; }
   const B = CA.base, P = CA.P, o = caJour(d), M = (B.D.jours[d] || []).filter(m => (B.comps[m[1]].type === "S" ? !CA.hist && CA.portee === "tous" : caOk(m[1])) && (!CA.hist || m[4] >= P.hmin));
+  const reprises = caReprises(d);
   const nomP = r => r.categorie === "Score exact" ? "Score " + r.colonne : ({homeWin: "Domicile", draw: "Nul", awayWin: "Extérieur"}[r.colonne] || r.colonne);
   const cote = v => (+v).toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
   let h = `<div class="ca-tete"><h2>${caMaj(caLong(d))} ${d.slice(0, 4)}</h2><button type="button" class="ca-auj" data-ca-fermer>Fermer</button></div>`;
   if (o.treve) h += `<p class="ca-note">Trêve internationale du ${caCourt(o.treve[0])} au ${caCourt(o.treve[1])}.</p>`;
+  if (reprises) h += `<div class="ca-comps">${reprises}</div>`;
   if (o.paris.length) h += `<h3 class="rf-h">Vos paris : <span class="${svCls(Math.round(o.gain))}">${svEur(o.gain)}</span></h3><table class="cal-table flt-tab"><thead><tr><th>Match</th><th>Pari</th><th>Cote</th><th>Résultat</th><th>Gain</th></tr></thead><tbody>${o.paris.map(({r, g}) =>
     `<tr><td>${cbkEsc(r.match)}</td><td data-label="Pari">${cbkEsc(nomP(r))}</td><td data-label="Cote">${cote(r.cote)}</td><td data-label="Résultat">${cbkEsc(r.score_reel || "—")}</td><td data-label="Gain"><strong class="${svCls(g)}">${svEur(g)}</strong></td></tr>`).join("")}</tbody></table>`;
   const vus = P.avenir[d] || [];
@@ -21856,19 +21860,22 @@ function caFrise() {
   // Matchs par jour : une ligne par jour de la semaine, cinq teintes du plus calme au plus chargé.
   const parJour = new Map(); let pic = 0;
   sem.forEach(l => CA_JOURS.forEach((_, k) => { const d = caPlus(l, k), o = caJour(d), n = o.joues + o.avenir; parJour.set(d, n); pic = Math.max(pic, n); }));
-  const seuils = [.1, .3, .5, .75].map(x => Math.max(1, Math.round(pic * x / 5) * 5)), teinte = n => n ? 1 + seuils.filter(x => n >= x).length : 0;
+  const parSem = new Map(sem.map(l => [l, CA_JOURS.reduce((t, _, k) => t + parJour.get(caPlus(l, k)), 0)]));
+  const echelle = (pic, pas) => [.1, .3, .5, .75].map(x => Math.max(1, Math.round(pic * x / pas) * pas));
+  const sJour = echelle(pic, 5), sSem = echelle(Math.max(...parSem.values()), 10), teinte = (n, S) => n ? 1 + S.filter(x => n >= x).length : 0;
   const ligneJour = (j, k) => `<tr class="ca-lj"><th scope="row"><span>${caMaj(j)}</span></th>${sem.map(l => { const d = caPlus(l, k), n = parJour.get(d);
-    return `<td class="${cls(l)}">${n ? `<button type="button" class="ca-h ca-h${teinte(n)}${d === auj ? " ca-h-auj" : ""}" data-ca-aller="${d}" title="${cbkEsc(caMaj(caLong(d)))} : ${caPl(n, "match")}">${n}</button>` : ""}</td>`; }).join("")}</tr>`;
-  const legende = [1, 2, 3, 4, 5].map(t => { const a = t === 1 ? 1 : seuils[t - 2], z = t === 5 ? null : seuils[t - 1] - 1; return z != null && z < a ? "" : `<span><i class="ca-h ca-h${t}"></i>${z == null ? `${a} et plus` : a === z ? a : `${a} à ${z}`}</span>`; }).join("");
+    return `<td class="${cls(l)}">${n ? `<button type="button" class="ca-h ca-h${teinte(n, sJour)}${d === auj ? " ca-h-auj" : ""}" data-ca-aller="${d}" title="${cbkEsc(caMaj(caLong(d)))} : ${caPl(n, "match")}">${n}</button>` : ""}</td>`; }).join("")}</tr>`;
+  const ligneSem = `<tr class="ca-ls"><th scope="row"><button type="button" class="ca-deplier" data-ca-deplier aria-expanded="${CA.jours}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Matchs par semaine</button></th>${sem.map(l => { const n = parSem.get(l);
+    return `<td class="${cls(l)}">${n ? `<span class="ca-h ca-h${teinte(n, sSem)}" title="Semaine du ${caCourt(l)} : ${caPl(n, "match")}">${n}</span>` : ""}</td>`; }).join("")}</tr>`;
+  const legende = (titre, S) => `<div class="ca-leg ca-leg-j"><b>${titre}</b>${[1, 2, 3, 4, 5].map(t => { const a = t === 1 ? 1 : S[t - 2], z = t === 5 ? null : S[t - 1] - 1; return z != null && z < a ? "" : `<span><i class="ca-h ca-h${t}"></i>${z == null ? `${a} et plus` : a === z ? a : `${a} à ${z}`}</span>`; }).join("")}</div>`;
   const actifs = l => B.comps.filter(c => c.type === "C" && caOk(c.i) && c.sem[l]).length;
-  $("caFriseCorps").innerHTML = `<div class="ca-leg ca-leg-j"><b>Matchs par jour</b>${legende}</div><div class="ca-defile" tabindex="0" role="region" aria-label="Championnats semaine par semaine, tableau qui défile"><table class="ca-frise"><thead>
+  $("caFriseCorps").innerHTML = `${legende("Par semaine", sSem)}${CA.jours ? legende("Par jour", sJour) : ""}<div class="ca-defile" tabindex="0" role="region" aria-label="Championnats semaine par semaine, tableau qui défile"><table class="ca-frise"><thead>
     <tr><th rowspan="2" scope="col">Semaine du</th>${mois.map(([k, n]) => `<th colspan="${n}" scope="colgroup">${n > 1 ? CA_MOIS[+k.slice(5) - 1] : ""}</th>`).join("")}</tr>
     <tr>${sem.map(l => `<th scope="col" class="${cls(l)}" title="Semaine du ${caCourt(l)}${tr(l) ? ", trêve internationale" : ""}">${+l.slice(8)}</th>`).join("")}</tr></thead>
-    <tbody><tr class="ca-titre"><th scope="row">Matchs par jour</th><td colspan="${sem.length}"></td></tr>${CA_JOURS.map(ligneJour).join("")}
-    <tr class="ca-titre"><th scope="row">Par championnat</th><td colspan="${sem.length}"></td></tr>
-    <tr class="ca-total"><th scope="row">En cours</th>${sem.map(l => `<td class="${cls(l)}">${actifs(l) || ""}</td>`).join("")}</tr>
+    <tbody>${ligneSem}${CA.jours ? CA_JOURS.map(ligneJour).join("") : ""}
+    <tr class="ca-total"><th scope="row">Championnats en cours</th>${sem.map(l => `<td class="${cls(l)}">${actifs(l) || ""}</td>`).join("")}</tr>
     ${vis.map(c => `<tr><th scope="row" title="${cbkEsc(caNom(c))}"><span>${cbkEsc(caNom(c))}</span>${P.comp[c.i] ? `<small>${P.comp[c.i]}</small>` : ""}</th>${sem.map(l => cel(c, l)).join("")}</tr>`).join("")}</tbody></table></div>
-    <div class="ca-pied"><p class="ca-note">Chaque colonne est une semaine, notée par son lundi. Touchez un nombre de matchs pour ouvrir ce jour. À côté du nom : vos paris dans ce championnat. Une case vide après le dernier match veut dire que la suite n'est pas encore annoncée, ou que la saison est finie.</p>${L.length > 20 ? `<button type="button" class="ca-auj" data-ca-tout>${CA.tout ? "Réduire la liste" : `Afficher les ${L.length} championnats`}</button>` : ""}</div>`;
+    <div class="ca-pied"><p class="ca-note">Chaque colonne est une semaine, notée par son lundi.${CA.jours ? " Cliquez sur le nombre de matchs d'un jour pour l'ouvrir en haut." : ""} À côté du nom : vos paris dans ce championnat. Une case vide après le dernier match veut dire que la suite n'est pas encore annoncée, ou que la saison est finie.</p>${L.length > 20 ? `<button type="button" class="ca-auj" data-ca-tout>${CA.tout ? "Réduire la liste" : `Afficher les ${L.length} championnats`}</button>` : ""}</div>`;
 }
 function caAvis() {
   const D = CA.base.D, auj = caAuj(), t = D.treves.find(([, b]) => b >= auj), L = [];
@@ -21913,6 +21920,7 @@ function renderCalendrier(relire) {
     else if (x.caHist) { CA.hist = x.caHist === "1"; caDetail(); }
     else if ("caFermer" in x) { CA.jour = null; Z.querySelectorAll(".ca-choisi").forEach(j => j.classList.remove("ca-choisi")); caDetail(); }
     else if (x.caAller) { CA.mois = x.caAller.slice(0, 7); CA.jour = x.caAller; caGrille(); caDetail(true); }
+    else if ("caDeplier" in x) { const z = $("caFriseCorps"), g = z.querySelector(".ca-defile").scrollLeft; CA.jours = !CA.jours; caFrise(); z.querySelector(".ca-defile").scrollLeft = g; z.querySelector("[data-ca-deplier]").focus({preventScroll: true}); }
     else if ("caTout" in x) { CA.tout = !CA.tout; caFrise(); }
     else if ("caAvenir" in x) $("tab-upcoming").click();
   });
