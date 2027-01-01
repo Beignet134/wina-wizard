@@ -32,6 +32,7 @@
   --gold:      #f4c067;   /* mises en avant, absences */
   --cyan:      #54d9ce;   /* accent secondaire, navigation */
   --orchid:    #d581d5;   /* 6e série des comparaisons de stratégies (Simulation) */
+  --tilleul:   #a6cf4e;   /* 7e série : % de la bankroll par pari */
 
   /* --- Typographie : Space Grotesk apporte du caractère aux titres
          (géométrique, détails inhabituels) sans revenir à une serif. --- */
@@ -1712,6 +1713,15 @@ th.conf-th { letter-spacing: 0; }
 .ca-l { display: flex; gap: .3rem .8rem; flex-wrap: wrap; align-items: baseline; } .ca-l > b { color: var(--ink); flex: none; min-width: 11.5rem; font-weight: 600; } .ca-l > b.pos { color: var(--up); } .ca-l > b.ca-or { color: var(--gold); } .ca-treve > b { color: var(--orchid); }
 .ca-l > span, .ca-l > .ca-puces { flex: 1 1 18rem; min-width: 0; }
 .ca-puces { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; } .ca-puce { border: 1px solid var(--line-soft); border-radius: 7px; padding: .12rem .45rem; } .ca-puce b { color: var(--ink); font-variant-numeric: tabular-nums; } .ca-rep { border-color: rgba(52,211,153,.35); }
+.ca-vide { height: .5rem; }
+.ca-bulle { position: fixed; z-index: 60; max-width: min(94vw, 960px); padding: .7rem .9rem; border: 1px solid var(--tip-line); border-radius: 11px; background: var(--tip-bg-2); box-shadow: var(--tip-ombre); font-size: .78rem; color: var(--ink-dim); pointer-events: none; } .ca-bulle[hidden] { display: none; } .ca-bulle strong { color: var(--ink); font-size: .86rem; }
+.ca-bulle h4, .ca-comps h4 { margin: .5rem 0 .2rem; font-size: .78rem; color: var(--cyan); } .ca-bulle ul, .ca-comps ul { list-style: none; margin: 0; padding: 0; column-gap: 1.4rem; } .ca-2c { columns: 2; } .ca-3c { columns: 3; }
+.ca-bulle li, .ca-comps li { display: flex; justify-content: space-between; gap: .8rem; padding: .08rem 0; break-inside: avoid; } .ca-bulle li span { max-width: 245px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ca-bulle li b, .ca-comps li b { color: var(--ink); font-variant-numeric: tabular-nums; } .ca-comps { font-size: .84rem; color: var(--ink-dim); max-width: 760px; }
+.ca-h { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 25px; height: 22px; padding: 0; border: 0; border-radius: 5px; font: 600 .7rem var(--font-body); font-variant-numeric: tabular-nums; vertical-align: middle; cursor: pointer; }
+.ca-h1 { background: rgba(128,175,255,.09); color: var(--ink-dim); } .ca-h2 { background: rgba(128,175,255,.22); color: var(--ink); } .ca-h3 { background: #35588f; color: #fff; } .ca-h4 { background: #6f9fee; color: #07101c; } .ca-h5 { background: var(--gold); color: #1a1204; font-weight: 800; }
+button.ca-h:hover, button.ca-h:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; } .ca-h-auj { box-shadow: 0 0 0 2px var(--cyan); }
+.ca-leg-j { margin: 0 0 .7rem; } .ca-leg-j b { color: var(--ink); font-weight: 600; } .ca-leg-j i.ca-h { width: 24px; height: 18px; cursor: default; }
+.ca-frise .ca-titre th { color: var(--cyan); font-weight: 600; padding-top: .6rem; white-space: nowrap; } .ca-frise .ca-titre td { border: 0; }
 .ca-plus { display: inline; } .ca-plus[open] { display: block; flex-basis: 100%; } .ca-plus summary { display: inline-block; cursor: pointer; color: var(--violet); padding: .12rem .45rem; list-style: none; } .ca-plus summary::-webkit-details-marker { display: none; } .ca-plus[open] summary { margin-bottom: .3rem; }
 .ca-avis { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; padding: .7rem 1rem; margin-bottom: .7rem; border: 1px solid var(--line); border-radius: 11px; font-size: .86rem; color: var(--ink-dim); } .ca-avis strong { color: var(--ink); } .ca-avis-tr { border-color: rgba(213,129,213,.4); background: rgba(213,129,213,.07); } .ca-avis-or { border-color: rgba(244,192,103,.4); background: rgba(244,192,103,.07); }
 .ca-groupes { columns: 2; column-gap: 1.6rem; margin-top: .7rem; } .ca-groupe { break-inside: avoid; margin-bottom: 1rem; } .ca-groupe h4 { margin: 0 0 .25rem; font-size: .84rem; color: var(--ink); display: flex; justify-content: space-between; gap: .6rem; } .ca-groupe h4 small { color: var(--ink-faint); font-weight: 400; white-space: nowrap; }
@@ -1728,6 +1738,7 @@ th.conf-th { letter-spacing: 0; }
   .ca-sem { gap: 3px; } .ca-noms i, .ca-j i { display: none; } .ca-noms span { padding: 0; text-align: center; }
   .ca-j { min-height: 66px; padding: .3rem .2rem; align-items: center; text-align: center; border-radius: 8px; } .ca-d { justify-content: center; font-size: .74rem; color: var(--ink-dim); } .ca-d em, .ca-s { display: none; } .ca-g { font-size: .68rem; letter-spacing: -.02em; white-space: nowrap; }
   .ca-nav { width: 100%; } .ca-nav h2 { min-width: 0; flex: 1; font-size: 1.05rem; } .ca-l > b { min-width: 0; flex-basis: 100%; } .ca-groupes { columns: 1; } .ca-tete .cbk-seg { width: 100%; } .ca-tete .cbk-seg button { flex: 1; min-height: 40px; }
+  .ca-3c, .ca-2c { columns: 1; }
   .ca-frise th[scope="row"] { width: 9rem; max-width: 9rem; } .ca-frise th[scope="row"] span { max-width: 7.2rem; white-space: normal; line-height: 1.25; }
 }
 /* Fiche « Pourquoi ce pari ? » (31/12/2026) */
@@ -4125,6 +4136,8 @@ header { flex-wrap: nowrap; gap: 1.2rem; }
 .mp-item, .mp-groupe { flex: none; }
 .menu { overflow: hidden; }
 .menu.mp-ouvert { overflow: visible; }
+/* Quatre pages directes depuis le Calendrier : sans icônes, le menu tient sur une ligne dès 1 280 px. */
+@media (max-width: 1400px) { .mp-item[data-mp] > svg { display: none; } }
 header.mp-2l { flex-wrap: wrap; row-gap: .5rem; }
 header.mp-2l .menu { order: 3; flex-basis: 100%; }
 
@@ -4902,6 +4915,9 @@ body > .topbar { margin-left: 0; margin-right: 0; }
 .mc-strat-dot[data-c="cyan"]   { background: var(--cyan); }
 .mc-strat-dot[data-c="coral"]  { background: var(--coral); }
 .mc-strat-dot[data-c="orchid"] { background: var(--orchid); }
+.mc-strat-dot[data-c="tilleul"] { background: var(--tilleul); }
+.mise-pct-field[hidden] { display: none; }
+.mise-pct-info { color: var(--ink-dim); font-size: .76rem; line-height: 1.4; }
 .mc-reel-opt { margin-top: .75rem; }
 /* Sous-ligne discrète dans une cellule de tableau (P95 sous la médiane...). */
 .mc-sub { display: block; font-size: .72rem; color: var(--ink-faint); font-weight: 400; }
