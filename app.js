@@ -320,11 +320,41 @@ function kellyFraction(p, cote, fraction) {
   return Math.min(f * fraction, MISE_PLAFOND);
 }
 
+/* ---- « % de la bankroll par pari » (01/01/2027) ----
+   La même part pour tous les paris : sur les 507 paris des filtres, la fraction de Kelly ne distinguait pas les bons
+   paris des autres. « Paris à venir » : part de la bankroll au 1er du mois (départ + paris joués réglés avant).
+   Rétrospectif : bankroll de départ, comme pour Kelly ; l'effet des gains accumulés se voit dans « Simulation ».
+   Le choix et la bankroll de départ sont gardés dans ce navigateur : sans eux, la mise serait fausse à chaque visite. */
+const MISE_PCT_LS = "ww_mise_pct_v1", BK_DEPART_LS = "ww_bk_depart_v1";
+function misePctPart(pref) {
+  const el = $(pref + "MisePct"), v = el ? parseFloat(String(el.value).replace(",", ".")) : 1;
+  return isFinite(v) ? Math.min(Math.max(v, 0), 10) / 100 : .01;
+}
+// Mise facile à saisir : aux 50 centimes à partir de 5 €, aux 10 centimes en dessous.
+const misePctArrondi = m => m >= 5 ? Math.round(m * 2) / 2 : Math.round(m * 10) / 10;
+const misePctTxt = part => String(+(part * 100).toFixed(2)).replace(".", ",") + " %";
+function bankrollDuMois(depart) {
+  const debut = isoAujourdhui().slice(0, 7) + "-01";
+  let b = depart;
+  try { calculerBankroll(depart).forEach(l => { if (l.resultatEuros != null && l.date < debut) b += l.resultatEuros; }); } catch (e) { /* paris joués pas encore lus */ }
+  return Math.max(0, b);
+}
+function misePctMajChamps() {
+  [["bt", "btMise"], ["u", "uMise2"]].forEach(([p, id]) => { const f = $(p + "MisePctField"), s = $(id); if (f && s) f.hidden = s.value !== "pct"; const k = $(p + "Stake"), c = k && k.closest(".field"); if (c && s) c.style.opacity = s.value === "pct" ? ".55" : ""; });
+}
+(function () {
+  const el = document.getElementById("bkDepart");   // « $ » n'est défini que plus bas
+  if (!el) return;
+  try { const v = parseFloat(localStorage.getItem(BK_DEPART_LS)); if (v > 0) el.value = v; } catch (e) { /* confort seulement */ }
+  el.addEventListener("change", () => { try { localStorage.setItem(BK_DEPART_LS, el.value); } catch (e) { /* idem */ } });
+})();
+
 // Lit la strategie choisie et renvoie la mise en euros pour un pari donne.
 // "fixe" = le montant saisi ; sinon une fraction de la bankroll de depart.
 function miseConseillee(v, selectId, miseFixe, bankroll) {
   const el = $(selectId);
   const strategie = el ? el.value : "fixe";
+  if (strategie === "pct") return misePctArrondi(misePctPart("u") * bankroll);
   if (strategie === "fixe" || !bankroll) return miseFixe;
   const frac = parseFloat(strategie);
   if (!isFinite(frac)) return miseFixe;
@@ -3790,6 +3820,8 @@ function upAvecJours(rows, sortBy, rendreCarte) {
   });
   const horsF = v => (typeof estHorsFiltres === "function" ? estHorsFiltres(v) : false);
   const stake = parseFloat(($("uStake") || {}).value) || 0;
+  const pctU = !!$("uMise2") && $("uMise2").value === "pct";
+  const misePctU = pctU ? misePctArrondi(misePctPart("u") * bankrollDuMois(parseFloat(($("bkDepart") || {}).value) || 100)) : 0;
   const zJ = $("uJours");
   const jours = [...parJour.keys()].sort();
   if (zJ) {
@@ -3819,7 +3851,7 @@ function upAvecJours(rows, sortBy, rendreCarte) {
     const joue = liste.filter(v => PLACED.has(betKey(v))).length;
     return `<div class="rec-jour" id="uJour-${j}"><span class="rec-jour-nom">${upNomJour(j)}</span>
         <span class="rec-jour-date">${upDateLongue(j)}</span>
-        <span class="rec-jour-n">${reco.length} pari${reco.length > 1 ? "s" : ""}${stake ? ` · ${(reco.length * stake).toLocaleString("fr-FR")} € en mise fixe` : ""}${joue ? ` · ${joue} joué${joue > 1 ? "s" : ""}` : ""}</span></div>`
+        <span class="rec-jour-n">${reco.length} pari${reco.length > 1 ? "s" : ""}${stake || pctU ? ` · ${(reco.length * (pctU ? misePctU : stake)).toLocaleString("fr-FR")} € ${pctU ? "à miser" : "en mise fixe"}` : ""}${joue ? ` · ${joue} joué${joue > 1 ? "s" : ""}` : ""}</span></div>`
       + liste.map(rendreCarte).join("");
   }).join("");
 }
@@ -4893,7 +4925,7 @@ function renderExposition(rows, mises, bankroll) {
   const pctB = v => bankroll ? v / bankroll : null;
   // tuiles
   pgKpis($("uExpoKpis"), [
-    {k: "Plus grosse journée", aide: "La journée à venir où tu mises le plus, avec la mise conseillée par la page (fixe ou Kelly). La part de bankroll se calcule sur la bankroll de départ réglée dans la page Bankroll.", v: eurS(grosse.mise), s: `${upNomJour(grosse.j)} · ${grosse.nb} paris sur ${grosse.matchs.length} matchs${bankroll ? ` · ${pc(pctB(grosse.mise))} de ta bankroll de départ` : ""}`},
+    {k: "Plus grosse journée", aide: "La journée à venir où tu mises le plus, avec la mise conseillée par la page (fixe ou Kelly). La part de bankroll se calcule sur la bankroll de départ réglée dans la page Bankroll, ou sur celle du 1er du mois avec « % de la bankroll par pari ».", v: eurS(grosse.mise), s: `${upNomJour(grosse.j)} · ${grosse.nb} paris sur ${grosse.matchs.length} matchs${bankroll ? ` · ${pc(pctB(grosse.mise))} de ta bankroll de départ` : ""}`},
     {k: "Chances de la finir en perte", aide: "Sur 20 000 journées tirées au sort avec les probabilités du modèle (un seul score par match, tous tes paris du match réglés avec), la part qui finit sous zéro. Avec des grosses cotes, c'est souvent plus d'une sur deux même quand la journée rapporte en moyenne.", v: pc(grosse.sim.pPerte), s: `d'après le modèle · tout perdre : ${pc(grosse.sim.pToutPerdu)}`, cls: grosse.sim.pPerte > 0.6 ? "neg" : ""},
     {k: "Mauvais jour (1 sur 20)", aide: "Le résultat de la journée qui fait moins bien que 95 % des journées tirées au sort : une journée sur vingt finit au moins aussi mal. Le pire cas, c'est tous les paris perdus.", v: eur(grosse.sim.q05), s: `pire cas : ${eur(-grosse.mise)}`, cls: "neg"},
     {k: "Matchs à plusieurs paris", aide: "Matchs sur lesquels tu as plus d'un pari. Deux scores exacts du même match ne peuvent pas passer ensemble : ces mises se partagent l'issue au lieu de se diversifier.", v: String(liees.length), s: liees.length ? `${excl} où un seul pari peut passer` : "aucun pari lié"},
@@ -4932,7 +4964,7 @@ function renderExposition(rows, mises, bankroll) {
   $("uExpoHist").innerHTML = hist;
   // verdict
   let v = `<strong>L'essentiel.</strong> ${lignes.length > 1 ? `Sur les ${lignes.length} prochains jours, ta` : "Ta"} plus grosse journée est <strong>${upNomJour(grosse.j).toLowerCase()}</strong> : ${grosse.nb} paris pour ${eurS(grosse.mise)}${bankroll ? ` (${pc(pctB(grosse.mise))} de ta bankroll de départ)` : ""}. Le modèle lui donne <strong>${pc(grosse.sim.pPerte)} de chances de finir en perte</strong>, même si elle rapporte ${eur(grosse.sim.moy)} en moyenne — c'est normal avec des grosses cotes : peu de paris passent, mais ils paient beaucoup.`;
-  if (bankroll && pctB(grosse.mise) > 0.25) v += ` <strong>Attention</strong> : plus d'un quart de ta bankroll de départ engagé le même jour.`;
+  if (bankroll && pctB(grosse.mise) > 0.25) v += ` <strong>Attention</strong> : plus d'un quart de ta bankroll engagé le même jour.`;
   if (liees.length) v += ` ${liees.length} match${liees.length > 1 ? "s portent" : " porte"} plusieurs de tes paris${excl ? ` — sur ${excl === liees.length ? (liees.length > 1 ? "tous" : "celui-ci") : excl}, un seul pari peut passer : ces mises ne se diversifient pas, elles se partagent l'issue` : ""}.`;
   $("uExpoVerdict").innerHTML = v;
 }
@@ -5003,7 +5035,8 @@ function renderUpcoming() {
   // Kelly raisonne en fraction de bankroll : on prend celle saisie sur la
   // page Bankroll, a defaut 100 EUR pour que l'ordre de grandeur reste lisible.
   const strategieMise = $("uMise2") ? $("uMise2").value : "fixe";
-  const bankrollRef = parseFloat(($("bkDepart") || {}).value) || 100;
+  const bankrollDepart = parseFloat(($("bkDepart") || {}).value) || 100;
+  const bankrollRef = strategieMise === "pct" ? bankrollDuMois(bankrollDepart) : bankrollDepart;
   const cats = categoriesCochees("u");
   const sortBy = $("uSort").value;
   const ligues = liguesCochees("u");
@@ -5405,7 +5438,13 @@ function renderUpcoming() {
     } else {
       const moyenne = mise / n;
       uMiseNote.style.display = "";
-      uMiseNote.innerHTML = `<strong>Mise Kelly active</strong> — chaque pari reçoit sa propre mise `
+      if (strategieMise === "pct" && $("uMisePctInfo")) $("uMisePctInfo").textContent = `${miseConseillee({}, "uMise2", stake, bankrollRef).toLocaleString("fr-FR")} € par pari : bankroll de ${Math.round(bankrollRef).toLocaleString("fr-FR")} € au 1er du mois`;
+      if (strategieMise === "pct") uMiseNote.innerHTML = `<strong>${moyenne.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2})} € par pari</strong> : `
+        + `${misePctTxt(misePctPart("u"))} de ${Math.round(bankrollRef).toLocaleString("fr-FR")} €, votre bankroll au 1er du mois `
+        + `(${Math.round(bankrollDepart).toLocaleString("fr-FR")} € de départ et les paris joués réglés avant cette date). `
+        + `La mise change une seule fois par mois. Bankroll de départ à régler sur la page Bankroll.`
+        + (bankrollRef <= 0 ? ` <strong>Cette bankroll est vide : aucune mise conseillée.</strong>` : "");
+      else uMiseNote.innerHTML = `<strong>Mise Kelly active</strong> — chaque pari reçoit sa propre mise `
         + `(proportionnelle à son edge et à sa cote), au lieu de ${stake.toFixed(2)} € pour tous. `
         + `Mise moyenne ici : <strong>${moyenne.toFixed(2)} €</strong> `
         + `(${(moyenne/bankrollRef*100).toFixed(1)} % de la bankroll de ${bankrollRef.toFixed(0)} €). `
@@ -5710,8 +5749,8 @@ function renderUpcoming() {
         <div class="rec-metric"><div class="mk">Edge</div><div class="mv ${(v.edge_aff ?? v.edge)>=0?'pos':'neg'}">${fmtPct(v.edge_aff ?? v.edge)}</div></div>
         <div class="rec-metric"><div class="mk">Espérance</div><div class="mv ${(v.ev_aff ?? v.ev)>=0?'pos':'neg'}">${fmtPct(v.ev_aff ?? v.ev)}</div></div>
       </div>
-      ${miseKelly != null ? `<div class="rec-kelly">Mise conseillée <strong>${miseKelly.toFixed(2)} €</strong>
-        <span class="muted">(${(miseKelly/bankrollRef*100).toFixed(1)} % de ${bankrollRef.toFixed(0)} €)</span></div>` : ""}
+      ${miseKelly != null ? `<div class="rec-kelly">Mise conseillée <strong>${miseKelly.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</strong>
+        <span class="muted">(${strategieMise === "pct" ? misePctTxt(misePctPart("u")) : (miseKelly/bankrollRef*100).toFixed(1) + " %"} de ${bankrollRef.toFixed(0)} €)</span></div>` : ""}
       </div>
       <div class="rec-s rec-s-signaux">${upSignauxCarte(v, cbk, cbkR, injuryBlock)}${v.lam_home > 0 && v.lam_away > 0 && v.categorie !== "Les 2 équipes marquent" ? `<button type="button" class="pq-ouvrir">Pourquoi ce pari ?</button>` : ""}</div>
       <div class="rec-s rec-s-joue">
@@ -5720,7 +5759,7 @@ function renderUpcoming() {
         <span>${isPlaced ? "Pari joué" : "Marquer comme joué"}</span>
         <span class="mise-placee-wrap" style="${isPlaced ? "" : "display:none"}">
           <input type="number" class="mise-placee" min="0" step="0.5"
-                 value="${miseActuelle != null ? miseActuelle : (parseFloat($("uStake").value) || 5)}"
+                 value="${miseActuelle != null ? miseActuelle : (strategieMise === "pct" && miseKelly > 0 ? miseKelly : (parseFloat($("uStake").value) || 5))}"
                  title="Montant réellement misé sur ce pari (€)">€
         </span>
       </label>
@@ -6037,7 +6076,7 @@ function attachPredTooltips() {
     el.addEventListener("mouseleave", () => { tip.hidden = true; });
   });
 }
-["uStake","uSort","uDevig","uAlpha","uForces","uSaison","uAbs","uRho","uNiveau","uDefense","uAccord","uPred","uEnrichi","uLoi","uDedup","uDedupPrio","uCalib","uMise2","uExclSel","uHistMin","uDevigMeth"].forEach(id => {
+["uStake","uSort","uDevig","uAlpha","uForces","uSaison","uAbs","uRho","uNiveau","uDefense","uAccord","uPred","uEnrichi","uLoi","uDedup","uDedupPrio","uCalib","uMise2","uMisePct","uExclSel","uHistMin","uDevigMeth"].forEach(id => {
   const el=$(id); if (!el) return; el.addEventListener("input", renderUpcoming); el.addEventListener("change", renderUpcoming);
 });
 // Filtres « entre bookmakers » : le rendu relit les contrôles ; l'infobulle ouverte (calculée sur l'ancien état) est fermée.
@@ -6759,7 +6798,8 @@ cablerMenusDeroulants();
  ["btRho","uRho"], ["btDevigMeth","uDevigMeth"], ["btNiveau","uNiveau"], ["btDefense","uDefense"], ["btAccord","uAccord"],
  ["btPred","uPred"], ["btEnrichi","uEnrichi"], ["btLoi","uLoi"],
  ["btDedup","uDedup"], ["btDedupPrio","uDedupPrio"],
- ["btCalib","uCalib"], ["btMise","uMise2"]].forEach(([a,b]) => lierFiltres(a,b));
+ ["btCalib","uCalib"], ["btMise","uMise2"], ["btMisePct","uMisePct"]].forEach(([a,b]) => lierFiltres(a,b));
+["btMise", "uMise2"].forEach(id => { const el = $(id); if (el) el.addEventListener("change", misePctMajChamps, true); });
 // Note sous « Sur un même match », sur les deux pages.
 ["bt", "u"].forEach(p => {
   const el = $(p + "DedupPrio");
@@ -8570,6 +8610,7 @@ function btStakeFor(r) {
   const el = $("btMise");
   const strategie = el ? el.value : "fixe";
   if (strategie === "fixe") return btStake();
+  if (strategie === "pct") return misePctPart("bt") * (parseFloat(($("bkDepart") || {}).value) || 100);
   const frac = parseFloat(strategie);
   if (!isFinite(frac)) return btStake();
   const bankroll = parseFloat(($("bkDepart") || {}).value) || 100;
@@ -8718,7 +8759,8 @@ function btFiltresGroupes() {
   if (al && parseFloat(al.value) !== 1) add(...M, "Poids modèle", (al.selectedOptions[0]?.textContent || "").trim());
 
   const st = $("btMise");
-  if (st && st.value !== "fixe") add(...S, "Mise", (st.selectedOptions[0]?.textContent || "Kelly").trim());
+  if (st && st.value === "pct") add(...S, "Mise", `${misePctTxt(misePctPart("bt"))} de la bankroll`);
+  else if (st && st.value !== "fixe") add(...S, "Mise", (st.selectedOptions[0]?.textContent || "Kelly").trim());
   else { const k = $("btStake"), v = k ? parseFloat(k.value) : NaN; if (k && isFinite(v) && v !== parseFloat(k.defaultValue)) add(...S, "Mise", `${nf(v)} € / pari`); }
 
   const res = ordre.map(k => G.get(k));
@@ -8853,7 +8895,7 @@ function renderBtActiveFilters(rowsFiltrees) {
   }
   const strategy = $("btMise");
   if (strategy && strategy.value !== "fixe") {
-    add("Mise", strategy.selectedOptions[0]?.textContent.trim() || "Kelly");
+    add("Mise", strategy.value === "pct" ? `${misePctTxt(misePctPart("bt"))} de la bankroll` : strategy.selectedOptions[0]?.textContent.trim() || "Kelly");
   } else {
     const stake = $("btStake");
     const stakeValue = stake ? parseFloat(stake.value) : NaN;
@@ -9929,7 +9971,12 @@ function renderBacktest() {
       const fixe = btStake();
       const moyenne = totalMise / Math.max(g.n, 1);
       noteMise.style.display = "";
-      noteMise.innerHTML = `<strong>Comparaison avec la mise fixe</strong> — Kelly engage `
+      if (strategieBt === "pct" && $("btMisePctInfo")) $("btMisePctInfo").textContent = `${moyenne.toLocaleString("fr-FR", {maximumFractionDigits: 2})} € par pari : bankroll de départ, sans la faire évoluer`;
+      if (strategieBt === "pct") noteMise.innerHTML = `<strong>${moyenne.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2})} € par pari</strong> : `
+        + `${misePctTxt(misePctPart("bt"))} de la bankroll de départ (page Bankroll). Sur l'historique, cette bankroll ne bouge pas : `
+        + `le résultat est donc celui d'une mise fixe du même montant. Pour voir l'effet d'une mise qui suit vos gains et vos pertes, `
+        + `ouvrez la page Simulation.`;
+      else noteMise.innerHTML = `<strong>Comparaison avec la mise fixe</strong> — Kelly engage `
         + `${moyenne.toFixed(2)} € par pari en moyenne, contre ${fixe.toFixed(2)} € `
         + `a plat : le <em>resultat net</em> est donc forcement plus faible, puisqu'il `
         + `y a moins d'argent en jeu. C'est le <strong>ROI</strong> ci-dessus qui compare `
@@ -17046,7 +17093,7 @@ function observerLargeurHisto(C) {
 // Tous les filtres de la page rejouent le rendu complet : la déduplication
 // change les agrégats, donc KPI et graphiques doivent suivre, pas seulement
 // le tableau.
-["btFilter","btDedup","btDedupPrio","btDevigMeth","btDevig","btEnrichi","btLoi","btAlpha","btForces","btSaison","btAbs","btRho","btNiveau","btDefense","btAccord","btMoment","btPred","btCalib","btMise","btDateDebut","btDateFin","btExclSel","btHistMin","btCoteJouee","btCoteJoueePortee","btCoteJoueeManque"].forEach(id => {
+["btFilter","btDedup","btDedupPrio","btDevigMeth","btDevig","btEnrichi","btLoi","btAlpha","btForces","btSaison","btAbs","btRho","btNiveau","btDefense","btAccord","btMoment","btPred","btCalib","btMise","btMisePct","btDateDebut","btDateFin","btExclSel","btHistMin","btCoteJouee","btCoteJoueePortee","btCoteJoueeManque"].forEach(id => {
   const el = $(id);
   if (el) el.addEventListener("change", () => renderBacktest());
 });
@@ -19617,6 +19664,8 @@ function mcStrategiesActives() {
   const defs = [
     { id: "fixe", chk: "mcCmpFixe", label: "Montant fixe", color: cssVar("--gold"),
       lire: () => ({ type: "fixe", montant: parseFloat($("mcCmpFixeMontant") ? $("mcCmpFixeMontant").value : "10") || 0 }) },
+    { id: "pctp", chk: "mcCmpPctPari", label: "% bankroll / pari", color: cssVar("--tilleul"),
+      lire: () => ({ type: "pctp", pct: Math.min(Math.max(parseFloat($("mcCmpPctPariVal") ? $("mcCmpPctPariVal").value : "1") || 0, 0), 100) / 100 }) },
     { id: "pct", chk: "mcCmpPct", label: "% bankroll / jour", color: cssVar("--orchid"),
       lire: () => ({ type: "pct", pct: Math.min(Math.max(parseFloat($("mcCmpPctVal") ? $("mcCmpPctVal").value : "15") || 0, 0), 100) / 100 }) },
     { id: "k8", chk: "mcCmpK8", label: "Kelly 1/8", color: cssVar("--ink-dim"),
@@ -19669,6 +19718,7 @@ function majExplorateurPercentile() {
 //  - fixe  : le même montant sur chaque pari (l'exposition grandit avec le nombre de paris du jour) ;
 //  - pct   : une part fixe de la bankroll pour la journée, répartie également entre ses paris
 //            (l'exposition du jour est plafonnée d'avance, quel que soit le nombre de matchs) ;
+//  - pctp  : la même part de la bankroll sur chaque pari (jamais plus que la bankroll sur la journée) ;
 //  - kelly : une fraction propre à chaque pari (son edge, sa cote), plafonnée par kellyFraction() ;
 //            si le total du jour dépasse la bankroll, les mises sont réduites au prorata (on ne
 //            peut pas engager plus que ce qu'on a).
@@ -19685,6 +19735,7 @@ function mcMises(strat, jour, bankroll) {
     return brutes.map(x => x * echelle);
   }
   if (strat.type === "pct") return new Array(k).fill(bankroll * strat.pct / k);
+  if (strat.type === "pctp") return new Array(k).fill(bankroll * Math.min(strat.pct, 1 / Math.max(k, 1)));
   return new Array(k).fill(strat.montant);
 }
 
@@ -19711,7 +19762,8 @@ function mcRenderResume(resultatsStrat, reels, depart, M, extrapole) {
     const st = r.strat, reel = reels[i], x = echelle(r, reel);
     const varPct = depart > 0 ? (r.mediane - depart) / depart : 0;
     const reglage = st.type === "fixe" ? `${st.montant} € par pari` : st.type === "pct" ? `${+(st.pct * 100).toFixed(1)} % par jour`
-      : ({0.125: "très prudent", 0.25: "recommandé", 0.5: "agressif", 1: "déconseillé"})[st.frac] || "";
+      : st.type === "pctp" ? `${String(+(st.pct * 100).toFixed(2)).replace(".", ",")} % par pari`
+      : ({0.125: "très prudent", 0.25: "prudent", 0.5: "agressif", 1: "déconseillé"})[st.frac] || "";
     const reelHtml = reel ? `<span class="mc-range-reel" style="left:${x(reel.final).toFixed(2)}%" title="Réel : ${eur0(reel.final)}"></span>` : "";
     let reelTxt = "";
     if (reel) {
@@ -19746,6 +19798,7 @@ function mcRenderResume(resultatsStrat, reels, depart, M, extrapole) {
 function mcDetailStrategie(strat) {
   if (strat.type === "fixe") return ` (${strat.montant} €)`;
   if (strat.type === "pct") return ` (${+(strat.pct * 100).toFixed(2)} % / jour)`;
+  if (strat.type === "pctp") return ` (${+(strat.pct * 100).toFixed(2)} % / pari)`;
   return "";
 }
 
@@ -20122,7 +20175,7 @@ function runMonteCarlo() {
 }
 
 if ($("mcHorizon") || $("mcCmpFixe")) {
-  ["mcN", "mcHorizon", "mcCmpFixe", "mcCmpFixeMontant", "mcCmpPct", "mcCmpPctVal", "mcCmpK8", "mcCmpK4", "mcCmpK2", "mcCmpK1"].forEach(id => {
+  ["mcN", "mcHorizon", "mcCmpFixe", "mcCmpFixeMontant", "mcCmpPctPari", "mcCmpPctPariVal", "mcCmpPct", "mcCmpPctVal", "mcCmpK8", "mcCmpK4", "mcCmpK2", "mcCmpK1"].forEach(id => {
     if ($(id)) $(id).addEventListener("change", runMonteCarlo);
   });
   // Superposer/retirer la trajectoire réelle : simple affichage, rien à recalculer.
@@ -20163,6 +20216,28 @@ const FILTRES_ORIGINE = {};
       ? [...racine.querySelectorAll("input, select")].map(el => ({el, value: el.value, checked: el.checked}))
       : [];
   });
+})();
+// « % de la bankroll par pari » : choix gardé dans ce navigateur, repris ici pour que « réinitialiser » revienne
+// bien au montant fixe.
+(function initMisePct() {
+  const s = $("uMise2"), v = $("uMisePct");
+  if (!s || !v) return;
+  const sauver = () => { try { if (s.value === "pct") localStorage.setItem(MISE_PCT_LS, String(misePctPart("u") * 100)); else localStorage.removeItem(MISE_PCT_LS); } catch (e) { /* confort seulement */ } };
+  [s, v].forEach(el => el.addEventListener("change", sauver));
+  let garde = NaN;
+  try { garde = parseFloat(localStorage.getItem(MISE_PCT_LS)); } catch (e) { /* idem */ }
+  if (garde > 0) {
+    // Affichage refait une fois tout le script chargé : certaines pages ne sont pas encore prêtes ici.
+    REINIT_FILTRES_EN_COURS = true;
+    try {
+      v.value = +garde.toFixed(2); v.dispatchEvent(new Event("change"));
+      s.value = "pct"; s.dispatchEvent(new Event("change"));
+    } finally { REINIT_FILTRES_EN_COURS = false; }
+    setTimeout(() => { renderBacktest(); renderUpcoming(); }, 0);
+  }
+  misePctMajChamps();
+  const dep = $("bkDepart");
+  if (dep) dep.addEventListener("change", () => { if (s.value !== "fixe") { renderUpcoming(); renderBacktest(); } });
 })();
 
 // Remet chaque contrôle de la page "bt" ou "u" à sa valeur d'origine et renvoie le nombre de
@@ -21667,22 +21742,43 @@ function caListe(L, n) { return L.slice(0, n).join("") + (L.length > n ? `<detai
 
 function caSemaine(lundi) {
   const B = CA.base, P = CA.P, dim = caPlus(lundi, 6), dans = d => d >= lundi && d <= dim;
-  const actifs = B.comps.filter(c => c.sem[lundi] && caOk(c.i)).sort((a, b) => (P.comp[b.i] || 0) - (P.comp[a.i] || 0) || b.sem[lundi] - a.sem[lundi]);
-  const ch = actifs.filter(c => c.type === "C"), co = actifs.filter(c => c.type === "K");
   const tous = B.comps.filter(c => c.type === "C" && caOk(c.i));
   const rep = [], arr = [];
   tous.forEach(c => c.pauses.forEach(([a, b]) => { if (dans(b)) rep.push([c, b]); if (dans(a)) arr.push([c, b]); }));
-  const connue = lundi <= B.fin || lundi < B.D.auj, puce = c => `<span class="ca-puce">${cbkEsc(caNom(c))} <b>${c.sem[lundi]}</b></span>`;
+  const connue = lundi <= B.fin || lundi < B.D.auj;
   const treves = B.D.treves.filter(([a, b]) => a <= dim && b >= lundi), tournois = B.D.tournois.filter(([a, b]) => a <= dim && b >= lundi);
   const n = window.innerWidth <= 640 ? 3 : 6, lig = [];
   if (treves.length) lig.push(`<div class="ca-l ca-treve"><b>Trêve internationale</b><span>${treves.map(([a, b]) => `du ${caCourt(a)} au ${caCourt(b)}`).join(", ")} : beaucoup de championnats s'arrêtent.</span></div>`);
   if (tournois.length) lig.push(`<div class="ca-l ca-treve"><b>Sélections</b><span>${tournois.map(([a, b, t]) => `${cbkEsc(t)} (${caCourt(a)} au ${caCourt(b)})`).join(", ")}</span></div>`);
   if (!connue) lig.push(`<div class="ca-l"><b>Calendrier pas encore lu</b></div>`);
-  else lig.push(`<div class="ca-l"><b>${ch.length ? caPl(ch.length, "championnat") + (B.D.source || lundi <= B.D.auj ? " en cours" : ch.length > 1 ? " déjà cotés" : " déjà coté") : "Aucun championnat" + (B.D.source ? " en cours" : " déjà coté")}</b><div class="ca-puces">${caListe(ch.map(puce), n)}</div></div>`);
-  if (co.length) lig.push(`<div class="ca-l"><b>${caPl(co.length, "coupe")}</b><div class="ca-puces">${caListe(co.map(puce), n)}</div></div>`);
   if (rep.length) lig.push(`<div class="ca-l"><b class="pos">Reprise</b><div class="ca-puces">${caListe(rep.map(([c, d]) => `<span class="ca-puce ca-rep">${cbkEsc(caNom(c))} <b>le ${caCourt(d)}</b></span>`), n)}</div></div>`);
   if (arr.length) lig.push(`<div class="ca-l"><b class="ca-or">Derniers matchs avant une pause</b><div class="ca-puces">${caListe(arr.map(([c, d]) => `<span class="ca-puce">${cbkEsc(caNom(c))} <b>retour le ${caCourt(d)}</b></span>`), n)}</div></div>`);
-  return `<div class="ca-bande">${lig.join("")}</div>`;
+  return lig.length ? `<div class="ca-bande">${lig.join("")}</div>` : `<div class="ca-vide"></div>`;
+}
+// Compétitions d'un jour, avec leur nombre de matchs, rangées par pays.
+function caCompsJour(d) {
+  const {D, comps} = CA.base, n = {};
+  Object.entries(D.passes[d] || {}).forEach(([i, L]) => { n[i] = (n[i] || 0) + L.length; });
+  (D.jours[d] || []).forEach(m => { n[m[1]] = (n[m[1]] || 0) + 1; });
+  const L = Object.keys(n).filter(i => caOk(+i)).map(i => ({c: comps[i], n: n[i]})).sort((a, b) => caNom(a.c).localeCompare(caNom(b.c), "fr"));
+  return [["championnat", L.filter(x => x.c.type === "C")], ["coupe", L.filter(x => x.c.type === "K")]].filter(([, l]) => l.length);
+}
+const caListeComps = d => caCompsJour(d).map(([mot, l]) => `<h4>${caPl(l.length, mot)}</h4><ul${l.length > 30 ? ' class="ca-3c"' : l.length > 10 ? ' class="ca-2c"' : ""}>${l.map(x => `<li><span>${cbkEsc(caNom(x.c))}</span><b>${x.n}</b></li>`).join("")}</ul>`).join("");
+// Infobulle au survol d'un jour (souris ou clavier) ; sur téléphone, la même liste est dans le détail du jour.
+function caBulle(el) {
+  let b = $("caBulle");
+  const html = el ? caListeComps(el.dataset.caJour) : "";
+  if (!html) { if (b) b.hidden = true; return; }
+  if (!b) { b = document.createElement("div"); b.id = "caBulle"; b.className = "ca-bulle"; b.setAttribute("role", "tooltip"); document.body.appendChild(b); }
+  b.innerHTML = `<strong>${caMaj(caLong(el.dataset.caJour))}</strong>${html}`; b.hidden = false;
+  const r = el.getBoundingClientRect(), l = b.offsetWidth, h = b.offsetHeight, W = document.documentElement.clientWidth, H = window.innerHeight;
+  b.style.left = Math.max(8, Math.min(r.left + r.width / 2 - l / 2, W - l - 8)) + "px";
+  const dessous = r.bottom + 8 + h <= H, dessus = r.top - 8 - h >= 0;
+  if (dessous || dessus) b.style.top = (dessous ? r.bottom + 8 : r.top - 8 - h) + "px";
+  else {   // ni dessous ni dessus : à côté du jour
+    b.style.top = Math.max(8, H - h - 8) + "px";
+    b.style.left = (r.right + 8 + l <= W ? r.right + 8 : Math.max(8, r.left - 8 - l)) + "px";
+  }
 }
 function caGrille() {
   const B = CA.base, [a, m] = CA.mois.split("-").map(Number), prem = `${CA.mois}-01`, der = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10), auj = caAuj();
@@ -21712,7 +21808,8 @@ function caGrille() {
     {k: "Avec assez d'historique", v: S.hist.toLocaleString("fr-FR"), s: CA.P.hmin ? `au moins ${CA.P.hmin} matchs pour chaque équipe` : "aucun minimum dans vos filtres"});
   if (fini) K.push({k: "Matchs joués", v: S.joues.toLocaleString("fr-FR"), s: "compétitions proposées par Winamax"});
   pgKpis($("caKpis"), K);
-  $("caAide").textContent = fini ? "Touchez un jour pour voir vos paris." : `Touchez un jour pour voir ses matchs. « ≈ » : ordre de grandeur, d'après la part des matchs que vos filtres ont retenue ces ${CA_FENETRE} derniers jours.`;
+  const tactile = !window.matchMedia("(hover: hover)").matches;
+  $("caAide").textContent = fini ? tactile ? "Touchez un jour pour voir vos paris et ses championnats." : "Passez sur un jour pour voir ses championnats, cliquez pour voir vos paris." : `${tactile ? "Touchez un jour pour voir ses matchs par championnat." : "Passez sur un jour pour voir ses championnats, cliquez pour voir ses matchs."} « ≈ » : ordre de grandeur, d'après la part des matchs que vos filtres ont retenue ces ${CA_FENETRE} derniers jours.`;
 }
 function caDetail(defiler) {
   const Z = $("caJour"), d = CA.jour;
@@ -21727,6 +21824,7 @@ function caDetail(defiler) {
   const vus = P.avenir[d] || [];
   if (vus.length) h += `<h3 class="rf-h">Paris déjà repérés</h3><ul class="ca-vus">${vus.map(v => `<li><b>${cbkEsc(v.match)}</b> ${cbkEsc(nomP(v))} à ${cote(v.cote)}</li>`).join("")}</ul><p class="ca-note">Ils peuvent encore changer d'ici au match. <button type="button" class="ca-lien" data-ca-avenir>Ouvrir Paris à venir</button></p>`;
   if (o.joues && !o.avenir && !o.paris.length) h += `<p class="ca-note">${caPl(o.joues, "match")} joué${o.joues > 1 ? "s" : ""}, aucun pari avec vos filtres.</p>`;
+  if (!(B.D.jours[d] || []).length) h += `<div class="ca-comps">${caListeComps(d)}</div>`;
   if ((B.D.jours[d] || []).length) {
     const G = new Map(); M.forEach(m => { if (!G.has(m[1])) G.set(m[1], []); G.get(m[1]).push(m); });
     const ordre = [...G.keys()].sort((a, b) => (P.comp[b] || 0) - (P.comp[a] || 0) || G.get(b).length - G.get(a).length);
@@ -21755,13 +21853,22 @@ function caFrise() {
     const p = c.pauses.find(([a, b]) => a < l && b > caPlus(l, 6));
     return p ? `<td class="${cls(l)}" title="${cbkEsc(t)} : en pause jusqu'au ${caCourt(p[1])}"><i class="ca-l-pause"></i></td>` : `<td class="${cls(l)}"></td>`;
   };
+  // Matchs par jour : une ligne par jour de la semaine, cinq teintes du plus calme au plus chargé.
+  const parJour = new Map(); let pic = 0;
+  sem.forEach(l => CA_JOURS.forEach((_, k) => { const d = caPlus(l, k), o = caJour(d), n = o.joues + o.avenir; parJour.set(d, n); pic = Math.max(pic, n); }));
+  const seuils = [.1, .3, .5, .75].map(x => Math.max(1, Math.round(pic * x / 5) * 5)), teinte = n => n ? 1 + seuils.filter(x => n >= x).length : 0;
+  const ligneJour = (j, k) => `<tr class="ca-lj"><th scope="row"><span>${caMaj(j)}</span></th>${sem.map(l => { const d = caPlus(l, k), n = parJour.get(d);
+    return `<td class="${cls(l)}">${n ? `<button type="button" class="ca-h ca-h${teinte(n)}${d === auj ? " ca-h-auj" : ""}" data-ca-aller="${d}" title="${cbkEsc(caMaj(caLong(d)))} : ${caPl(n, "match")}">${n}</button>` : ""}</td>`; }).join("")}</tr>`;
+  const legende = [1, 2, 3, 4, 5].map(t => { const a = t === 1 ? 1 : seuils[t - 2], z = t === 5 ? null : seuils[t - 1] - 1; return z != null && z < a ? "" : `<span><i class="ca-h ca-h${t}"></i>${z == null ? `${a} et plus` : a === z ? a : `${a} à ${z}`}</span>`; }).join("");
   const actifs = l => B.comps.filter(c => c.type === "C" && caOk(c.i) && c.sem[l]).length;
-  $("caFriseCorps").innerHTML = `<div class="ca-defile" tabindex="0" role="region" aria-label="Championnats semaine par semaine, tableau qui défile"><table class="ca-frise"><thead>
-    <tr><th rowspan="2" scope="col">Championnat</th>${mois.map(([k, n]) => `<th colspan="${n}" scope="colgroup">${n > 1 ? CA_MOIS[+k.slice(5) - 1] : ""}</th>`).join("")}</tr>
+  $("caFriseCorps").innerHTML = `<div class="ca-leg ca-leg-j"><b>Matchs par jour</b>${legende}</div><div class="ca-defile" tabindex="0" role="region" aria-label="Championnats semaine par semaine, tableau qui défile"><table class="ca-frise"><thead>
+    <tr><th rowspan="2" scope="col">Semaine du</th>${mois.map(([k, n]) => `<th colspan="${n}" scope="colgroup">${n > 1 ? CA_MOIS[+k.slice(5) - 1] : ""}</th>`).join("")}</tr>
     <tr>${sem.map(l => `<th scope="col" class="${cls(l)}" title="Semaine du ${caCourt(l)}${tr(l) ? ", trêve internationale" : ""}">${+l.slice(8)}</th>`).join("")}</tr></thead>
-    <tbody><tr class="ca-total"><th scope="row">En cours</th>${sem.map(l => `<td class="${cls(l)}">${actifs(l) || ""}</td>`).join("")}</tr>
+    <tbody><tr class="ca-titre"><th scope="row">Matchs par jour</th><td colspan="${sem.length}"></td></tr>${CA_JOURS.map(ligneJour).join("")}
+    <tr class="ca-titre"><th scope="row">Par championnat</th><td colspan="${sem.length}"></td></tr>
+    <tr class="ca-total"><th scope="row">En cours</th>${sem.map(l => `<td class="${cls(l)}">${actifs(l) || ""}</td>`).join("")}</tr>
     ${vis.map(c => `<tr><th scope="row" title="${cbkEsc(caNom(c))}"><span>${cbkEsc(caNom(c))}</span>${P.comp[c.i] ? `<small>${P.comp[c.i]}</small>` : ""}</th>${sem.map(l => cel(c, l)).join("")}</tr>`).join("")}</tbody></table></div>
-    <div class="ca-pied"><p class="ca-note">Chaque colonne est une semaine, notée par son lundi. À côté du nom : vos paris dans ce championnat. Une case vide après le dernier match veut dire que la suite n'est pas encore annoncée, ou que la saison est finie.</p>${L.length > 20 ? `<button type="button" class="ca-auj" data-ca-tout>${CA.tout ? "Réduire la liste" : `Afficher les ${L.length} championnats`}</button>` : ""}</div>`;
+    <div class="ca-pied"><p class="ca-note">Chaque colonne est une semaine, notée par son lundi. Touchez un nombre de matchs pour ouvrir ce jour. À côté du nom : vos paris dans ce championnat. Une case vide après le dernier match veut dire que la suite n'est pas encore annoncée, ou que la saison est finie.</p>${L.length > 20 ? `<button type="button" class="ca-auj" data-ca-tout>${CA.tout ? "Réduire la liste" : `Afficher les ${L.length} championnats`}</button>` : ""}</div>`;
 }
 function caAvis() {
   const D = CA.base.D, auj = caAuj(), t = D.treves.find(([, b]) => b >= auj), L = [];
@@ -21786,8 +21893,16 @@ function renderCalendrier(relire) {
   const Z = $("page-calendrier");
   if (!Z) return;
   const bouge = n => { const [a, m] = CA.mois.split("-").map(Number); CA.mois = new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7); CA.jour = null; caGrille(); caDetail(); };
+  const souris = window.matchMedia("(hover: hover)");
+  Z.addEventListener("mouseover", e => { if (souris.matches) { const j = e.target.closest(".ca-j"); if (j !== CA.survol) { CA.survol = j; caBulle(j); } } });
+  Z.addEventListener("mouseleave", () => { CA.survol = null; caBulle(null); });
+  Z.addEventListener("focusin", e => { const j = e.target.closest(".ca-j"); caBulle(j && j.matches(":focus-visible") ? j : null); });
+  Z.addEventListener("focusout", () => caBulle(null));
+  window.addEventListener("scroll", () => { if (CA.survol) { CA.survol = null; caBulle(null); } }, {passive: true});
+  document.addEventListener("keydown", e => { if (e.key === "Escape") caBulle(null); });
   Z.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
+    caBulle(null);
     const x = b.dataset;
     if (b.id === "caAvant") bouge(-1);
     else if (b.id === "caApres") bouge(1);
@@ -21797,6 +21912,7 @@ function renderCalendrier(relire) {
     else if (x.caJour) { CA.jour = CA.jour === x.caJour ? null : x.caJour; Z.querySelectorAll(".ca-j").forEach(j => j.classList.toggle("ca-choisi", j.dataset.caJour === CA.jour)); caDetail(true); }
     else if (x.caHist) { CA.hist = x.caHist === "1"; caDetail(); }
     else if ("caFermer" in x) { CA.jour = null; Z.querySelectorAll(".ca-choisi").forEach(j => j.classList.remove("ca-choisi")); caDetail(); }
+    else if (x.caAller) { CA.mois = x.caAller.slice(0, 7); CA.jour = x.caAller; caGrille(); caDetail(true); }
     else if ("caTout" in x) { CA.tout = !CA.tout; caFrise(); }
     else if ("caAvenir" in x) $("tab-upcoming").click();
   });
@@ -22309,16 +22425,16 @@ if (($("page-marges") && $("page-marges").classList.contains("active")) || ($("p
    mêmes valeurs : les champs existants sont seulement déplacés dans 5 onglets ; les paragraphes d'explication
    passent dans un « i » à côté de chaque libellé ; un point signale ce qui diffère de l'origine. */
 const FX_ONGLETS = [
-  {id: "ess", titre: "Essentiel", ids: ["Cat", "Stake", "DateDebut", "DateFin", "Filter", "LigueMsel", "ExclSel", "HistMin", "Sort"]},
+  {id: "ess", titre: "Essentiel", ids: ["Cat", "Stake", "Mise", "Mise2", "MisePct", "DateDebut", "DateFin", "Filter", "LigueMsel", "ExclSel", "HistMin", "Sort"]},
   {id: "cotes", titre: "Cotes", ids: ["CoteMin", "MvtMin", "Moment", "CoteJouee", "CoteJoueePortee", "CoteJoueeManque"]},
   {id: "types", titre: "Par type de pari"},
   {id: "sites", titre: "Autres sites"},
   {id: "exp", titre: "Expérimental", ids: ["VxConf", "VxLamTot", "VxLamEcart", "VxRepos", "VxTreve", "VxSaison", "VxNouveau", "VxForme"],
    intro: "Pistes à tester, toutes désactivées par défaut (29/11/2026). Elles s'essaient aussi dans DC rétrospectif v2 › Recherche de filtres et Robustesse des réglages. Les alertes téléphone ne les appliquent pas."},
-  {id: "modele", titre: "Modèle (avancé)", ids: ["Alpha", "Forces", "Defense", "Accord", "Abs", "Rho", "DevigMeth", "Niveau", "Saison", "Mise", "Mise2", "Devig", "Enrichi", "Loi", "Dedup", "Calib", "Pred"]},
+  {id: "modele", titre: "Modèle (avancé)", ids: ["Alpha", "Forces", "Defense", "Accord", "Abs", "Rho", "DevigMeth", "Niveau", "Saison", "Devig", "Enrichi", "Loi", "Dedup", "Calib", "Pred"]},
 ];
 // Réglages partagés entre les deux pages (d'après les notes d'origine des panneaux).
-const FX_PARTAGES = ["Cat", "LigueMsel", "CoteMin", "MvtMin", "Alpha", "Mise", "Mise2"];
+const FX_PARTAGES = ["Cat", "LigueMsel", "CoteMin", "MvtMin", "Alpha", "Mise", "Mise2", "MisePct"];
 const FX_PARTAGES_CAT = /^(Edge|EvPos|EvMax|FiltreQueue|EdgeDevigMax)_/;
 const FX_NOTES = {Enrichi: "Enrichi", Loi: "Loi", Forces: "Forces", Saison: "Saison", Abs: "Abs", Rho: "Rho", DevigMeth: "DevigMeth", Niveau: "Niveau",
   Defense: "Defense", Accord: "Accord", Moment: "Moment", Mise: "Mise", Hist: "HistMin", Devig: "Devig"};
