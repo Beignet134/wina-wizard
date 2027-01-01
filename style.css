@@ -1748,6 +1748,26 @@ html.pq-ouverte { overflow: hidden; }
   .pq-barre { grid-template-columns: 1fr auto; gap: .2rem .7rem; }
   .pq-b-piste { grid-column: 1 / -1; grid-row: 2; }
 }
+.sv-per { margin: .2rem 0 .9rem; }
+.sv-voy { display: flex; gap: .9rem; align-items: flex-start; padding: .95rem 1.1rem; border-radius: 12px; border: 1px solid rgba(139,154,181,.28); background: rgba(139,154,181,.07); margin-bottom: 1rem; }
+.sv-voy strong { font-size: 1.12rem; color: var(--ink); }
+.sv-voy p { margin: .25rem 0 0; color: var(--ink-dim); font-size: .88rem; line-height: 1.5; max-width: 72ch; }
+.sv-feu { flex: none; width: 18px; height: 18px; margin-top: .2rem; border-radius: 50%; background: var(--ink-faint); }
+.sv-voy.normal { border-color: rgba(128,175,255,.35); background: rgba(128,175,255,.07); } .sv-voy.normal .sv-feu { background: var(--violet); }
+.sv-voy.bon { border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.07); } .sv-voy.bon .sv-feu { background: var(--up); }
+.sv-voy.mauvais { border-color: rgba(251,113,133,.4); background: rgba(251,113,133,.08); } .sv-voy.mauvais .sv-feu { background: var(--down); }
+.sv-graphe { position: relative; margin: 1.1rem 0 .4rem; }
+.sv-graphe svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.sv-gr { stroke: var(--line-soft); stroke-width: 1; } .sv-gr.sv-zero { stroke: var(--ink-faint); }
+.sv-ax { fill: var(--ink-faint); font: 11px var(--font-body); font-variant-numeric: tabular-nums; }
+.sv-net { fill: none; stroke: var(--violet); stroke-width: 2; stroke-linejoin: round; } .sv-pt { fill: var(--violet); }
+.sv-obj { stroke: var(--gold); stroke-width: 2; stroke-dasharray: 6 5; } .sv-rep { stroke: var(--ink-faint); stroke-width: 1; }
+.sv-leg { display: flex; flex-wrap: wrap; gap: .3rem 1.3rem; font-size: .8rem; color: var(--ink-dim); margin-bottom: .4rem; }
+.sv-leg span { display: inline-flex; align-items: center; gap: .45rem; } .sv-leg i { width: 20px; height: 0; border-top: 2px solid var(--violet); } .sv-leg i.sv-l-obj { border-top: 2px dashed var(--gold); }
+.sv-bulle { position: absolute; top: 1.7rem; transform: translateX(-50%); pointer-events: none; background: #0d1522; border: 1px solid var(--line); border-radius: 8px; padding: .35rem .6rem; font-size: .78rem; white-space: nowrap; text-align: center; }
+.sv-bulle[hidden], .sv-sur[hidden] { display: none; } .sv-bulle strong { display: block; color: var(--ink); } .sv-bulle span { color: var(--ink-dim); }
+.sv-plus { margin-top: 1.2rem; } .sv-plus summary { cursor: pointer; color: var(--ink-dim); font-size: .86rem; } .sv-plus p { font-size: .86rem; line-height: 1.55; max-width: 78ch; }
+@media (max-width: 640px) { #svDerniers tr:nth-child(n+6) { display: none; } .sv-per { flex-wrap: wrap; } .sv-plus summary { min-height: 44px; display: flex; align-items: center; } }
 .ci-mises { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; margin: .5rem 0 .2rem; }
 .ci-mises label { display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; color: var(--ink-dim); text-transform: none; letter-spacing: 0; }
 .ci-mise-champ { display: flex; align-items: center; gap: .35rem; }
