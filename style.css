@@ -1793,9 +1793,22 @@ html.pq-ouverte { overflow: hidden; }
 .rf-note-cbk { display: inline-block; margin-top: .3rem; color: var(--gold); line-height: 1.4; }
 .rf-vars-compte { font-size: .76rem; color: var(--ink-dim); margin: .55rem 0 0; }
 .rf-vars-compte strong { color: var(--ink); font-weight: 600; }
-.rf-periodes { font-size: .8rem; color: var(--ink-dim); margin: .2rem 0 .1rem; }
-.rf-periodes strong { color: var(--ink); font-weight: 600; }
-.rf-periodes .t { color: var(--violet); }
+.rf-h.rf-h1 { margin: .4rem 0 .6rem; }
+.rf-sous.rf-portee { margin: .7rem 0 0; }
+.rf-frise { display: flex; gap: 3px; margin: .9rem 0; }
+.rf-frise > div { flex: 1 1 0; min-width: 9.5rem; padding: .55rem .8rem; font-size: .78rem; color: var(--ink-dim); background: rgba(139,154,181,.14); border-radius: 10px 3px 3px 10px; }
+.rf-frise > .t { background: rgba(128,175,255,.16); border-radius: 3px 10px 10px 3px; }
+.rf-frise strong { display: block; color: var(--ink); font-size: .84rem; }
+.rf-lancer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.rf-lancer .rf-vars-compte { margin: 0; }
+.rf-options { margin: .9rem 0 .4rem; }
+.rf-options > .rf-ctrl { margin-top: .8rem; }
+.rf-mm-zone { margin-top: 1.8rem; padding-top: .3rem; border-top: 1px solid var(--line); }
+.rf-options > summary, .rf-plus > summary { cursor: pointer; font-size: .82rem; color: var(--violet); padding: .35rem 0; }
+.rf-plus { margin-top: .6rem; }
+.rf-mots { display: grid; grid-template-columns: 12rem 1fr; gap: .5rem 1.2rem; margin: .8rem 0 0; font-size: .82rem; color: var(--ink-dim); }
+.rf-mots dt { color: var(--ink); font-weight: 600; } .rf-mots dd { margin: 0; max-width: 70ch; }
+@media (max-width: 640px) { .rf-frise { flex-direction: column; } .rf-frise > div, .rf-frise > .t { border-radius: 10px; } .rf-mots { grid-template-columns: 1fr; gap: .1rem; } .rf-mots dd { margin-bottom: .6rem; } .rf-lancer .btn { width: 100%; min-height: 46px; } }
 .rf-etat { margin: .1rem 0 .8rem; min-height: 1.1em; }
 .rf-banniere { border: 1px solid rgba(244,192,103,.35); background: rgba(244,192,103,.07); color: var(--ink-dim); border-radius: 10px; padding: .55rem .8rem; font-size: .82rem; margin: 0 0 .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }
 .rf-banniere[hidden] { display: none; }
@@ -1812,6 +1825,7 @@ html.pq-ouverte { overflow: hidden; }
 .rf-svg .rf-a { fill: rgba(139,154,181,.55); }
 .rf-svg .rf-t { fill: var(--violet); }
 .rf-svg .rf-hit { fill: transparent; }
+.rf-svg .bl-ax { font: 500 10px var(--font-mono); fill: var(--ink-faint); }
 .rf-svg .rf-grp.on .rf-hit { fill: rgba(255,255,255,.035); }
 .rf-svg .rf-v { font: 500 10px var(--font-mono); fill: var(--ink-dim); }
 .rf-svg .rf-x { font: 500 11px var(--font-body); fill: var(--ink-faint); }
