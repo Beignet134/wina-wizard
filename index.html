@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20270101163023">
+<link rel="stylesheet" href="style.css?v=20270101181018">
 </head>
 <body>
 <div class="topbar">
@@ -618,12 +618,12 @@
             <option value="22">22 matchs</option>
             <option value="23">23 matchs</option>
             <option value="24">24 matchs</option>
-            <option value="25">25 matchs</option>
+            <option value="25" selected>25 matchs</option>
             <option value="26">26 matchs</option>
             <option value="27">27 matchs</option>
             <option value="28">28 matchs</option>
             <option value="29">29 matchs</option>
-            <option value="30" selected>30 matchs</option>
+            <option value="30">30 matchs</option>
             <option value="35">35 matchs</option>
             <option value="40">40 matchs</option>
           </select>
@@ -742,18 +742,18 @@
         <div class="field" id="btCoteJoueeField">
           <label for="btCoteJouee">Cote jouée</label>
           <select id="btCoteJouee" title="Site où le pari est joué. La sélection des paris (edge, espérance, cote inchangée…) reste faite sur la cote Winamax ; seuls le gain et l'espérance affichés sont recalculés à la cote du site choisi, relevée au plus près du relevé Winamax (24 h au plus). Données des autres sites : Unibet depuis le 25/10/2026, Betclic depuis le 27/10, Bwin depuis le 07/11, DAZN Bet depuis le 15/11.">
-            <option value="winamax" selected>Winamax</option>
+            <option value="winamax">Winamax</option>
             <option value="betclic">Betclic</option>
             <option value="unibet">Unibet</option>
             <option value="daznbet">DAZN Bet</option>
-            <option value="meilleur">Meilleure cote de tous les sites</option>
+            <option value="meilleur" selected>Meilleure cote de tous les sites</option>
           </select>
         </div>
         <div class="field" id="btCoteJoueePorteeField">
           <label for="btCoteJoueePortee">… appliquée à</label>
           <select id="btCoteJoueePortee" title="Score exact seulement : les autres catégories restent jouées chez Winamax.">
-            <option value="se" selected>Score exact seulement</option>
-            <option value="tout">Tous les paris</option>
+            <option value="se">Score exact seulement</option>
+            <option value="tout" selected>Tous les paris</option>
           </select>
         </div>
         <div class="field" id="btCoteJoueeManqueField">
@@ -1855,6 +1855,30 @@
       </div>
     </details>
 
+<details class="panel panel-foldable" id="svPanel">
+      <summary class="panel-fold-summary"><h2><svg class="section-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 16.5V4m0 1h11l-2.3 3L14 11H3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Suivi 2027</h2>
+      <span class="panel-fold-label" aria-hidden="true"></span>
+      <svg class="panel-fold-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="panel-fold-body">
+      <p class="muted rb-intro">Vos filtres ont été figés le 1er janvier 2027, à 10 € par pari. Cette page ne compte que les matchs joués depuis :
+        personne ne les connaissait au moment du réglage, c'est donc le vrai test. Changer les filtres du site ne change rien ici.</p>
+      <div class="jour-modes sv-per" id="svPeriode" role="group" aria-label="Période affichée">
+        <button type="button" class="jour-mode is-active" data-sv-per="2027" aria-pressed="true">Depuis le 01/01/2027</button>
+        <button type="button" class="jour-mode" data-sv-per="2026" aria-pressed="false">2026, pour comparer</button>
+      </div>
+      <div id="svVoyant"></div>
+      <div class="pg-kpis" id="svKpis"></div>
+      <div id="svCourbe"></div>
+      <div id="svMois"></div>
+      <div id="svDerniers"></div>
+      <details class="sv-plus"><summary>Filtres figés et calcul du voyant</summary>
+        <p class="muted">Score exact et Vainqueur, 25 matchs d'historique au moins, edge dévigué d'au moins 2 points, espérance de 0 à 50 %, mouvement de cote de −0,5 à 0, attaque moyenne sous 1,05 en Score exact, sélections nationales exclues, un pari par match et par type, meilleure cote entre les sites (Winamax si aucun autre site n'est relevé).</p>
+        <p class="muted">Le voyant compare votre gain à deux repères, en tenant compte de la part de hasard des paris déjà joués : ce que donneraient des filtres <strong>sans aucun avantage</strong>, et ce que donnerait un rythme de <strong>100 € par mois</strong>. « Bon » : moins d'une chance sur 20 d'arriver là sans avantage. « Inquiétant » : moins d'une chance sur 20 d'arriver là en valant 100 € par mois. « Normal » : entre les deux. Il ne juge pas avant 30 paris.</p>
+        <p class="muted">Les paris viennent du rétrospectif : ce sont ceux que vos filtres retiennent, pas forcément ceux que vous avez joués (voir Bankroll). Si le modèle est modifié un jour, les paris passés peuvent changer un peu.</p>
+      </details>
+      </div>
+    </details>
+
 <details class="panel panel-foldable" id="ciPanel">
       <summary class="panel-fold-summary"><h2><svg class="section-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="5" cy="10" r="2.2" fill="currentColor"/><circle cx="10" cy="10" r="2.2" fill="currentColor"/><circle cx="15" cy="10" r="2.2" stroke="currentColor" stroke-width="1.4"/></svg>Indice de confiance</h2>
       <span class="panel-fold-label" aria-hidden="true"></span>
@@ -2252,6 +2276,7 @@
       <nav class="dv-side" aria-label="Sommaire de DC rétrospectif">
         <div class="dv-g">Synthèse</div>
         <button type="button" class="dv-l" data-dv="synthese"><span>Gain cumulé</span><small data-dv-n="synthese"></small></button>
+        <button type="button" class="dv-l" data-dv="suivi"><span>Suivi 2027</span><small data-dv-n="suivi"></small></button>
         <div class="dv-g">Résultats</div>
         <button type="button" class="dv-l" data-dv="types"><span>Par type de pari</span><small data-dv-n="types"></small></button>
         <button type="button" class="dv-l" data-dv="ligues"><span>Par ligue</span><small data-dv-n="ligues"></small></button>
@@ -2704,12 +2729,12 @@
             <option value="22">22 matchs</option>
             <option value="23">23 matchs</option>
             <option value="24">24 matchs</option>
-            <option value="25">25 matchs</option>
+            <option value="25" selected>25 matchs</option>
             <option value="26">26 matchs</option>
             <option value="27">27 matchs</option>
             <option value="28">28 matchs</option>
             <option value="29">29 matchs</option>
-            <option value="30" selected>30 matchs</option>
+            <option value="30">30 matchs</option>
             <option value="35">35 matchs</option>
             <option value="40">40 matchs</option>
           </select>
@@ -3846,7 +3871,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20270101163146", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20270101163146", APP = "app.js?v=20270101163023";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20270101181138", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20270101181138", APP = "app.js?v=20270101181018";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
