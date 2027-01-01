@@ -1686,6 +1686,14 @@ th.conf-th { letter-spacing: 0; }
 .ci-crit-bloc strong { color: var(--ink); font-weight: 600; font-size: .82rem; }
 .ci-crit-bloc ul { margin: .25rem 0 0; padding-left: 1.1rem; color: var(--ink-dim); }
 .ci-crit-bloc li { margin: .12rem 0; }
+/* Tranches réglables de la matrice Historique (01/01/2027) */
+.hist-bornes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin: 0 0 .9rem; }
+.hist-bornes label { font: 500 .82rem/1.3 var(--font-body); color: var(--ink-dim); text-transform: none; letter-spacing: 0; }
+.hist-bornes input { width: 15rem; max-width: 100%; min-height: 38px; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.04); color: var(--ink); font: 500 .88rem/1.2 var(--font-body); font-variant-numeric: tabular-nums; }
+.hist-bornes input[aria-invalid] { border-color: #fb7185; }
+.hist-bornes-err { flex-basis: 100%; margin: 0; font-size: .8rem; color: #fb7185; }
+.hist-bornes-err:empty { display: none; }
+@media (max-width: 640px) { .hist-bornes input { width: 100%; min-height: 44px; } .hist-bornes .cbk-seg { flex-wrap: wrap; } .hist-bornes .cbk-seg button { min-height: 44px; } }
 /* Fiche « Pourquoi ce pari ? » (31/12/2026) */
 .pq-ouvrir { align-self: flex-start; margin-top: .55rem; padding: .35rem 0; min-height: 32px; background: none; border: 0; color: var(--violet); font: 500 .82rem/1.3 var(--font-body); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); cursor: pointer; }
 .pq-ouvrir:hover { text-decoration-color: currentColor; }
