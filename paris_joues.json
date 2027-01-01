@@ -1047,6 +1047,16 @@
   "mise": 5,
   "maj": 1797687903827
  },
+ "2026-12-26|O-H Louvain - Westerlo|0 - 0": {
+  "cote": 13.5,
+  "cote_capturee": 13.5,
+  "site": "winamax",
+  "cote_confirmee": false,
+  "apres_coup": true,
+  "ts": "2027-01-01T18:13:40",
+  "mise": 10,
+  "maj": 1798823620608
+ },
  "2027-01-01|Briton Ferry Llansawel - Haverfordwest County|0 - 1": {
   "cote": 9,
   "cote_confirmee": false,
