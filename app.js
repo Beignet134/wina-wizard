@@ -10776,13 +10776,23 @@ initMatrixCellInspector({
 // autres retomberaient à zéro et il deviendrait impossible de changer de
 // case pour comparer — la grille reste donc toujours complète, seule la
 // case active est mise en évidence (voir .score-cell-selected).
-const HIST_BUCKETS = [
-  {key: "5-9", min: 5, max: 10},
-  {key: "10-14", min: 10, max: 15},
-  {key: "15-19", min: 15, max: 20},
-  {key: "20-29", min: 20, max: 30},
-  {key: "30+", min: 30, max: Infinity},
-];
+// Tranches réglables (01/01/2027) : une liste de débuts de tranche ; chacune va jusqu'au début de la suivante, la
+// dernière est ouverte (« 30+ »). Retenues dans le navigateur : elles ne changent que le découpage, aucun filtre.
+const HIST_BORNES_DEFAUT = [5, 10, 15, 20, 25, 30], HIST_BORNES_LS = "ww_hist_bornes", HIST_BORNES_MAX = 10;
+// Texte ou tableau → débuts triés sans doublon, ou null si ce n'est pas utilisable.
+function histLireBornes(v) {
+  const L = Array.isArray(v) ? v.map(Number) : (/^[\d\s,;\/]+$/.test(String(v)) ? String(v).split(/[^\d]+/).filter(Boolean).map(Number) : []);
+  if (!L.length || L.some(x => !Number.isInteger(x) || x < 0 || x > 999)) return null;
+  const T = [...new Set(L)].sort((a, b) => a - b);
+  return T.length >= 2 && T.length <= HIST_BORNES_MAX ? T : null;
+}
+const histTranches = B => B.map((min, i) => {
+  const max = i + 1 < B.length ? B[i + 1] : Infinity;
+  return {key: max === Infinity ? `${min}+` : max - 1 === min ? String(min) : `${min}-${max - 1}`, min, max};
+});
+let HIST_BORNES = HIST_BORNES_DEFAUT;
+try { HIST_BORNES = histLireBornes(JSON.parse(localStorage.getItem(HIST_BORNES_LS) || "null") || []) || HIST_BORNES_DEFAUT; } catch (e) { /* défaut */ }
+let HIST_BUCKETS = histTranches(HIST_BORNES);
 function histBucketKey(n) {
   if (n == null) return null;
   for (const b of HIST_BUCKETS) { if (n >= b.min && n < b.max) return b.key; }
@@ -10793,6 +10803,7 @@ const HIST_CELL_SEUIL_FIABLE = 5;
 // SCORE_MATRIX_DATA/RESULT_MATRIX_DATA (délégation d'événement, jamais
 // périmé même après un innerHTML qui a remplacé les <td>).
 let HIST_MATRIX_DATA = {};
+let HIST_DERNIERES_LIGNES = null;   // pour redessiner la grille seule quand on change les tranches
 // Case actuellement sélectionnée comme filtre : {dom, ext} (deux clés de
 // HIST_BUCKETS), ou null si aucun filtre "historique" n'est actif. Simple
 // variable de module — elle survit aux rendus tant que la page reste
@@ -10813,6 +10824,7 @@ function propagerFiltreHistorique() {
 }
 
 function renderHistMatrix(rowsSansHist) {
+  HIST_DERNIERES_LIGNES = rowsSansHist;
   const wrap = $("btHistMatrixWrap");
   const empty = $("btHistEmpty");
   const legend = $("btHistLegend");
@@ -10970,6 +10982,36 @@ function renderHistMatrix(rowsSansHist) {
     }
   }
 }
+
+// Réglage des tranches : appliqué à la validation du champ (Entrée ou sortie) ou par un découpage tout prêt.
+function histAppliquerBornes(B) {
+  const champ = $("btHistBornes"), err = $("btHistBornesErr");
+  if (!B) {
+    if (err) err.textContent = `Entrez 2 à ${HIST_BORNES_MAX} nombres entiers, par exemple 5, 10, 20, 30.`;
+    if (champ) champ.setAttribute("aria-invalid", "true");
+    return;
+  }
+  if (err) err.textContent = "";
+  if (champ) { champ.removeAttribute("aria-invalid"); champ.value = B.join(", "); }
+  document.querySelectorAll("[data-hist-bornes]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.histBornes === B.join(","))));
+  if (B.join() === HIST_BORNES.join()) return;
+  HIST_BORNES = B; HIST_BUCKETS = histTranches(B);
+  try { localStorage.setItem(HIST_BORNES_LS, JSON.stringify(B)); } catch (e) { /* confort seulement */ }
+  // Détail ouvert : il décrit une case de l'ancien découpage.
+  const insp = $("btHistInspector"), tip = $("btHistTooltip");
+  if (insp) insp.hidden = true;
+  if (tip) { tip.hidden = true; tip.innerHTML = ""; }
+  const existe = k => HIST_BUCKETS.some(b => b.key === k);
+  if (BT_HIST_SELECTION && !(existe(BT_HIST_SELECTION.dom) && existe(BT_HIST_SELECTION.ext))) { BT_HIST_SELECTION = null; propagerFiltreHistorique(); }
+  else if (HIST_DERNIERES_LIGNES) renderHistMatrix(HIST_DERNIERES_LIGNES);
+}
+(function initHistBornes() {
+  const champ = $("btHistBornes");
+  if (!champ) return;
+  champ.addEventListener("change", () => histAppliquerBornes(histLireBornes(champ.value)));
+  document.querySelectorAll("[data-hist-bornes]").forEach(b => b.addEventListener("click", () => histAppliquerBornes(histLireBornes(b.dataset.histBornes))));
+  histAppliquerBornes(HIST_BORNES);
+})();
 
 // Clic sur une case : bascule le filtre "historique" appliqué à toute la
 // page. Délégation d'événement sur le conteneur (même principe que les
