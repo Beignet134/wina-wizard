@@ -2106,6 +2106,7 @@ function activerOnglet(tab) {
   try { pgSegmenter(); pgSegToutSync(); } catch (e) { console.error("segmentés :", e); }
   if (tab.dataset.page === "montecarlo" && typeof runMonteCarlo === "function") runMonteCarlo();
   if (tab.dataset.page === "overview" && typeof ov2Tout === "function") ov2Tout();
+  if (tab.dataset.page === "calendrier" && typeof renderCalendrier === "function") { try { renderCalendrier(true); } catch (e) { console.error("Calendrier :", e); } }
   if (tab.dataset.page === "teams" && typeof renderTeams === "function") renderTeams();
   if ((tab.dataset.page === "marges" || tab.dataset.page === "bookmakers") && typeof renderMarges === "function") renderMarges();
   if ((tab.dataset.page === "tirs" || tab.dataset.page === "teams") && typeof renderTirsPage === "function") { try { renderTirsPage(); } catch (e) { console.error("Tirs :", e); } }
@@ -2154,7 +2155,7 @@ const MENU_GROUPES = [
     ["bookmakers", "Ce que coûte chaque pari, et qui le paie le mieux"],
     ["retro", "Fraîcheur des sources et matchs rapprochés"]]},
 ];
-const MENU_DIRECTS = ["overview", "upcoming", "bankroll"];
+const MENU_DIRECTS = ["overview", "upcoming", "calendrier", "bankroll"];
 (function initMenuPrincipal() {
   const menu = $("menuPrincipal");
   if (!menu) return;
@@ -21590,6 +21591,215 @@ function renderSuivi() {
   $("svPanel").addEventListener("toggle", () => { if ($("svPanel").open) renderSuivi(); });
   // Calculé tôt, avant que les filtres ou la lecture du modèle ne soient changés.
   setTimeout(() => { try { svPreparer(); if (window.WW_DV_SEC === "suivi") renderSuivi(); } catch (e) { /* recalculé à l'ouverture de la page */ } }, 1200);
+})();
+
+/* ================= PAGE — CALENDRIER (01/01/2027) =================
+   WIZARD_DATA.calendrier (voir construire_calendrier) : matchs joués et à venir des compétitions que Winamax propose.
+   Une semaine va du lundi au dimanche. Un championnat est « en cours » la semaine où il joue au moins un match ; il est
+   « en pause » quand CA_PAUSE jours ou plus séparent deux de ses matchs. Les paris estimés : pour chaque championnat,
+   part des matchs (avec assez d'historique) devenus un pari avec les filtres du moment sur CA_FENETRE jours, ramenée
+   vers la moyenne générale quand il y a peu de matchs (CA_K). */
+const CA_PAUSE = 24, CA_FENETRE = 90, CA_K = 25;
+const CA = {mois: null, jour: null, portee: "tous", hist: true, periode: "avenir", tout: false, base: null, P: null};
+const caT = d => Date.parse(d + "T00:00:00Z");
+const caPlus = (d, n) => new Date(caT(d) + n * 864e5).toISOString().slice(0, 10);
+const caEcart = (a, b) => Math.round((caT(b) - caT(a)) / 864e5);
+const caLundi = d => caPlus(d, -((new Date(caT(d)).getUTCDay() + 6) % 7));
+const CA_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const CA_JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+const caMaj = s => s.charAt(0).toUpperCase() + s.slice(1);
+const caCourt = d => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const caLong = d => `${CA_JOURS[(new Date(caT(d)).getUTCDay() + 6) % 7]} ${d.slice(8) === "01" ? "1er" : +d.slice(8)} ${CA_MOIS[+d.slice(5, 7) - 1]}`;
+const caPl = (n, mot, pl) => `${n.toLocaleString("fr-FR")} ${n > 1 ? (pl || mot + "s") : mot}`;
+const caEst = x => x < .05 ? "aucun" : x < .5 ? "< 1" : "≈ " + Math.round(x);
+const caAuj = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; };
+
+// Partie fixe : ne dépend que des données du jour.
+function caBase() {
+  if (CA.base) return CA.base;
+  const D = WIZARD_DATA.calendrier;
+  if (!D || !D.comps || !D.comps.length) return null;
+  const comps = D.comps.map(([pays, ligue, type, autres], i) => ({i, pays, ligue, type, jours: {}, sem: {}, cles: [`${pays}|${ligue}`, ...(autres || [])]}));
+  const no = {}; comps.forEach(c => c.cles.forEach(k => { no[k] = c.i; }));
+  const ajoute = (d, i, n) => { const c = comps[i], s = caLundi(d); c.jours[d] = (c.jours[d] || 0) + n; c.sem[s] = (c.sem[s] || 0) + n; };
+  Object.entries(D.passes).forEach(([d, o]) => Object.entries(o).forEach(([i, L]) => ajoute(d, +i, L.length)));
+  Object.entries(D.jours).forEach(([d, L]) => L.forEach(m => ajoute(d, m[1], 1)));
+  // Pauses : seulement avec le calendrier complet (les seuls matchs proposés par Winamax ne permettent pas de conclure).
+  comps.forEach(c => {
+    const J = c.dates = Object.keys(c.jours).sort(); c.pauses = [];
+    if (D.source) for (let k = 1; k < J.length; k++) if (caEcart(J[k - 1], J[k]) >= CA_PAUSE) c.pauses.push([J[k - 1], J[k]]);
+  });
+  const finDonnees = Object.keys(D.jours).pop() || D.auj;
+  const finSaison = `${+D.debut.slice(0, 4) + 1}-06-30`;
+  return CA.base = {D, comps, no, fin: D.fin || finDonnees, max: [finSaison, D.fin || ""].sort().pop()};
+}
+// Partie qui suit les filtres du site : vos paris passés, et la part des matchs qui deviennent un pari.
+function caParis(B) {
+  const hmin = +(($("btHistMin") || {}).value || 0), P = {hmin, jour: {}, comp: {}, taux: {}};
+  const depuis = caPlus(B.D.auj, -CA_FENETRE), rec = {}, elig = {};
+  btFiltered().forEach(r => {
+    const d = String(r.date).slice(0, 10), i = B.no[`${String(r.pays || "").trim()}|${String(r.ligue || "").trim()}`], g = r.profit * btStakeFor(r);
+    (P.jour[d] = P.jour[d] || []).push({r, i, g});
+    if (i == null) return;
+    P.comp[i] = (P.comp[i] || 0) + 1;
+    if (d >= depuis) rec[i] = (rec[i] || 0) + 1;
+  });
+  Object.entries(B.D.passes).forEach(([d, o]) => { if (d >= depuis) Object.entries(o).forEach(([i, L]) => { elig[i] = (elig[i] || 0) + L.filter(h => h >= hmin).length; }); });
+  const clubs = B.comps.filter(c => c.type !== "S"), somme = o => clubs.reduce((s, c) => s + (o[c.i] || 0), 0);
+  P.moyen = somme(elig) ? somme(rec) / somme(elig) : 0;
+  clubs.forEach(c => { P.taux[c.i] = ((rec[c.i] || 0) + CA_K * P.moyen) / ((elig[c.i] || 0) + CA_K); });
+  P.avenir = {};
+  (typeof CURRENT_UPCOMING_ROWS !== "undefined" ? CURRENT_UPCOMING_ROWS : []).forEach(v => { const d = String(v.date).slice(0, 10); (P.avenir[d] = P.avenir[d] || []).push(v); });
+  return P;
+}
+const caOk = i => CA.base.comps[i].type !== "S" && (CA.portee !== "mes" || CA.P.comp[i] > 0);
+// Un jour : matchs joués, matchs à venir, part avec assez d'historique, paris estimés, paris faits et gain.
+function caJour(d) {
+  const {D} = CA.base, P = CA.P, o = {d, joues: 0, avenir: 0, hist: 0, est: 0, paris: P.jour[d] || [], gain: 0};
+  Object.entries(D.passes[d] || {}).forEach(([i, L]) => { if (caOk(i)) o.joues += L.length; });
+  (D.jours[d] || []).forEach(m => { if (!caOk(m[1])) return; o.avenir++; if (m[4] >= P.hmin) { o.hist++; o.est += P.taux[m[1]] || 0; } });
+  o.gain = o.paris.reduce((s, x) => s + x.g, 0);
+  o.treve = D.treves.find(([a, b]) => d >= a && d <= b) || null;
+  return o;
+}
+const caNom = c => `${c.pays} · ${c.ligue.replace(/[®™]/g, "")}`;
+function caListe(L, n) { return L.slice(0, n).join("") + (L.length > n ? `<details class="ca-plus"><summary>+ ${L.length - n}</summary><div class="ca-puces">${L.slice(n).join("")}</div></details>` : ""); }
+
+function caSemaine(lundi) {
+  const B = CA.base, P = CA.P, dim = caPlus(lundi, 6), dans = d => d >= lundi && d <= dim;
+  const actifs = B.comps.filter(c => c.sem[lundi] && caOk(c.i)).sort((a, b) => (P.comp[b.i] || 0) - (P.comp[a.i] || 0) || b.sem[lundi] - a.sem[lundi]);
+  const ch = actifs.filter(c => c.type === "C"), co = actifs.filter(c => c.type === "K");
+  const tous = B.comps.filter(c => c.type === "C" && caOk(c.i));
+  const rep = [], arr = [];
+  tous.forEach(c => c.pauses.forEach(([a, b]) => { if (dans(b)) rep.push([c, b]); if (dans(a)) arr.push([c, b]); }));
+  const connue = lundi <= B.fin || lundi < B.D.auj, puce = c => `<span class="ca-puce">${cbkEsc(caNom(c))} <b>${c.sem[lundi]}</b></span>`;
+  const treves = B.D.treves.filter(([a, b]) => a <= dim && b >= lundi), tournois = B.D.tournois.filter(([a, b]) => a <= dim && b >= lundi);
+  const n = window.innerWidth <= 640 ? 3 : 6, lig = [];
+  if (treves.length) lig.push(`<div class="ca-l ca-treve"><b>Trêve internationale</b><span>${treves.map(([a, b]) => `du ${caCourt(a)} au ${caCourt(b)}`).join(", ")} : beaucoup de championnats s'arrêtent.</span></div>`);
+  if (tournois.length) lig.push(`<div class="ca-l ca-treve"><b>Sélections</b><span>${tournois.map(([a, b, t]) => `${cbkEsc(t)} (${caCourt(a)} au ${caCourt(b)})`).join(", ")}</span></div>`);
+  if (!connue) lig.push(`<div class="ca-l"><b>Calendrier pas encore lu</b></div>`);
+  else lig.push(`<div class="ca-l"><b>${ch.length ? caPl(ch.length, "championnat") + (B.D.source || lundi <= B.D.auj ? " en cours" : ch.length > 1 ? " déjà cotés" : " déjà coté") : "Aucun championnat" + (B.D.source ? " en cours" : " déjà coté")}</b><div class="ca-puces">${caListe(ch.map(puce), n)}</div></div>`);
+  if (co.length) lig.push(`<div class="ca-l"><b>${caPl(co.length, "coupe")}</b><div class="ca-puces">${caListe(co.map(puce), n)}</div></div>`);
+  if (rep.length) lig.push(`<div class="ca-l"><b class="pos">Reprise</b><div class="ca-puces">${caListe(rep.map(([c, d]) => `<span class="ca-puce ca-rep">${cbkEsc(caNom(c))} <b>le ${caCourt(d)}</b></span>`), n)}</div></div>`);
+  if (arr.length) lig.push(`<div class="ca-l"><b class="ca-or">Derniers matchs avant une pause</b><div class="ca-puces">${caListe(arr.map(([c, d]) => `<span class="ca-puce">${cbkEsc(caNom(c))} <b>retour le ${caCourt(d)}</b></span>`), n)}</div></div>`);
+  return `<div class="ca-bande">${lig.join("")}</div>`;
+}
+function caGrille() {
+  const B = CA.base, [a, m] = CA.mois.split("-").map(Number), prem = `${CA.mois}-01`, der = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10), auj = caAuj();
+  $("caMois").textContent = caMaj(`${CA_MOIS[m - 1]} ${a}`);
+  $("caAvant").disabled = CA.mois <= B.D.debut.slice(0, 7); $("caApres").disabled = CA.mois >= B.max.slice(0, 7);
+  const S = {joues: 0, avenir: 0, hist: 0, est: 0, paris: 0, gain: 0};
+  let html = `<div class="ca-sem ca-noms" aria-hidden="true">${CA_JOURS.map(j => `<span>${j.slice(0, 3)}<i>${j.slice(3)}</i></span>`).join("")}</div>`;
+  for (let l = caLundi(prem); l <= der; l = caPlus(l, 7)) {
+    html += `<div class="ca-sem">` + CA_JOURS.map((_, k) => {
+      const d = caPlus(l, k), hors = d < prem || d > der, o = caJour(d), rep = (CA.P.avenir[d] || []).length;
+      if (!hors) { ["joues", "avenir", "hist", "est", "gain"].forEach(x => { S[x] += o[x]; }); S.paris += o.paris.length; }
+      const n = o.joues + o.avenir, L = [];
+      if (n) L.push(`<span class="ca-n"><b>${n}</b> <i>match${n > 1 ? "s" : ""}</i></span>`);
+      if (o.paris.length) L.push(`<span class="ca-g ${svCls(Math.round(o.gain))}">${svEur(o.gain)}</span><span class="ca-s">${caPl(o.paris.length, "pari")}</span>`);
+      else if (o.avenir) L.push(rep ? `<span class="ca-g ca-vu">${caPl(rep, "pari")}<i> repéré${rep > 1 ? "s" : ""}</i></span>` : o.est >= .5 ? `<span class="ca-g">${caEst(o.est)}<i> pari${Math.round(o.est) > 1 ? "s" : ""}</i></span>` : "");
+      const cls = ["ca-j", hors && "ca-hors", d === auj && "ca-auj-j", d === CA.jour && "ca-choisi", o.treve && "ca-tr", d < auj && "ca-passe"].filter(Boolean).join(" ");
+      const dit = `${caLong(d)} : ${caPl(n, "match")}${o.paris.length ? `, ${caPl(o.paris.length, "pari")}, ${svEur(o.gain)}` : o.avenir ? `, ${caPl(o.hist, "match")} avec assez d'historique, paris estimés : ${caEst(o.est)}` : ""}${o.treve ? ", trêve internationale" : ""}`;
+      const fond = n && !hors ? ` style="--ca-f:${Math.min(1, n / 160).toFixed(2)}"` : "";
+      return `<button type="button" class="${cls}" data-ca-jour="${d}"${fond} aria-label="${cbkEsc(dit)}"${n || o.paris.length ? "" : " disabled"}><span class="ca-d">${+d.slice(8)}${o.treve && (d === o.treve[0] || k === 0 || d === prem) ? "<em>Trêve</em>" : ""}</span>${L.join("")}</button>`;
+    }).join("") + `</div>` + caSemaine(l);
+  }
+  $("caGrille").innerHTML = html;
+  const fini = !S.avenir, K = [];
+  if (S.paris || fini) K.push({k: "Vos paris du mois", v: svEur(S.gain), cls: svCls(Math.round(S.gain)), s: caPl(S.paris, "pari")});
+  if (!fini) K.push({k: S.paris ? "Paris encore attendus" : "Paris attendus", v: caEst(S.est), s: "estimation avec vos filtres"},
+    {k: "Matchs à venir", v: S.avenir.toLocaleString("fr-FR"), s: CA.portee === "mes" ? "dans les championnats où vous avez parié" : "compétitions proposées par Winamax"},
+    {k: "Avec assez d'historique", v: S.hist.toLocaleString("fr-FR"), s: CA.P.hmin ? `au moins ${CA.P.hmin} matchs pour chaque équipe` : "aucun minimum dans vos filtres"});
+  if (fini) K.push({k: "Matchs joués", v: S.joues.toLocaleString("fr-FR"), s: "compétitions proposées par Winamax"});
+  pgKpis($("caKpis"), K);
+  $("caAide").textContent = fini ? "Touchez un jour pour voir vos paris." : `Touchez un jour pour voir ses matchs. « ≈ » : ordre de grandeur, d'après la part des matchs que vos filtres ont retenue ces ${CA_FENETRE} derniers jours.`;
+}
+function caDetail(defiler) {
+  const Z = $("caJour"), d = CA.jour;
+  if (!d) { Z.hidden = true; return; }
+  const B = CA.base, P = CA.P, o = caJour(d), M = (B.D.jours[d] || []).filter(m => (B.comps[m[1]].type === "S" ? !CA.hist && CA.portee === "tous" : caOk(m[1])) && (!CA.hist || m[4] >= P.hmin));
+  const nomP = r => r.categorie === "Score exact" ? "Score " + r.colonne : ({homeWin: "Domicile", draw: "Nul", awayWin: "Extérieur"}[r.colonne] || r.colonne);
+  const cote = v => (+v).toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  let h = `<div class="ca-tete"><h2>${caMaj(caLong(d))} ${d.slice(0, 4)}</h2><button type="button" class="ca-auj" data-ca-fermer>Fermer</button></div>`;
+  if (o.treve) h += `<p class="ca-note">Trêve internationale du ${caCourt(o.treve[0])} au ${caCourt(o.treve[1])}.</p>`;
+  if (o.paris.length) h += `<h3 class="rf-h">Vos paris : <span class="${svCls(Math.round(o.gain))}">${svEur(o.gain)}</span></h3><table class="cal-table flt-tab"><thead><tr><th>Match</th><th>Pari</th><th>Cote</th><th>Résultat</th><th>Gain</th></tr></thead><tbody>${o.paris.map(({r, g}) =>
+    `<tr><td>${cbkEsc(r.match)}</td><td data-label="Pari">${cbkEsc(nomP(r))}</td><td data-label="Cote">${cote(r.cote)}</td><td data-label="Résultat">${cbkEsc(r.score_reel || "—")}</td><td data-label="Gain"><strong class="${svCls(g)}">${svEur(g)}</strong></td></tr>`).join("")}</tbody></table>`;
+  const vus = P.avenir[d] || [];
+  if (vus.length) h += `<h3 class="rf-h">Paris déjà repérés</h3><ul class="ca-vus">${vus.map(v => `<li><b>${cbkEsc(v.match)}</b> ${cbkEsc(nomP(v))} à ${cote(v.cote)}</li>`).join("")}</ul><p class="ca-note">Ils peuvent encore changer d'ici au match. <button type="button" class="ca-lien" data-ca-avenir>Ouvrir Paris à venir</button></p>`;
+  if (o.joues && !o.avenir && !o.paris.length) h += `<p class="ca-note">${caPl(o.joues, "match")} joué${o.joues > 1 ? "s" : ""}, aucun pari avec vos filtres.</p>`;
+  if ((B.D.jours[d] || []).length) {
+    const G = new Map(); M.forEach(m => { if (!G.has(m[1])) G.set(m[1], []); G.get(m[1]).push(m); });
+    const ordre = [...G.keys()].sort((a, b) => (P.comp[b] || 0) - (P.comp[a] || 0) || G.get(b).length - G.get(a).length);
+    h += `<div class="ca-tete ca-tete2"><h3 class="rf-h">${caPl(M.length, "match")} à venir</h3><div class="cbk-seg" role="group" aria-label="Matchs affichés"><button type="button" data-ca-hist="1" aria-pressed="${CA.hist}">Assez d'historique</button><button type="button" data-ca-hist="0" aria-pressed="${!CA.hist}">Tous</button></div></div>`;
+    h += ordre.length ? `<div class="ca-groupes">${ordre.map(i => `<section class="ca-groupe"><h4>${cbkEsc(caNom(B.comps[i]))}${P.comp[i] ? `<small>${caPl(P.comp[i], "pari")} chez vous</small>` : ""}</h4><ul>${G.get(i).map(m =>
+      `<li><time>${m[0] || "—"}</time><span>${cbkEsc(m[2])} - ${cbkEsc(m[3])}</span>${m[5] ? '<em title="Winamax propose déjà ce match">coté</em>' : ""}<small title="Matchs d'historique de l'équipe qui en a le moins">${m[4]}</small></li>`).join("")}</ul></section>`).join("")}</div>
+      <p class="ca-note">Le nombre à droite : matchs d'historique de l'équipe qui en a le moins. « Coté » : Winamax propose déjà le match.</p>` : `<p class="ca-note">Aucun match avec assez d'historique ce jour-là.</p>`;
+  }
+  Z.innerHTML = h; Z.hidden = false;
+  if (defiler) Z.scrollIntoView({block: "start", behavior: "smooth"});
+}
+function caFrise() {
+  const B = CA.base, P = CA.P, auj = caAuj(), fin = caLundi(B.max), sAuj = caLundi(auj);
+  const deb = CA.periode === "saison" ? caLundi(B.D.debut) : [caLundi(B.D.debut), caPlus(sAuj, -14)].sort().pop(), sem = [];
+  for (let l = deb; l <= fin; l = caPlus(l, 7)) sem.push(l);
+  const tr = l => B.D.treves.some(([a, b]) => a <= caPlus(l, 6) && b >= l);
+  const dedans = c => c.type === "C" && caOk(c.i) && sem.some(l => c.sem[l]);
+  const L = B.comps.filter(dedans).sort((a, b) => (P.comp[b.i] || 0) - (P.comp[a.i] || 0) || caNom(a).localeCompare(caNom(b), "fr"));
+  if (!L.length) { $("caFriseCorps").innerHTML = `<p class="ca-note">Aucun championnat à montrer.</p>`; return; }
+  const vis = CA.tout ? L : L.slice(0, 20), mois = [];
+  sem.forEach(l => { const k = caPlus(l, 3).slice(0, 7); if (mois.length && mois[mois.length - 1][0] === k) mois[mois.length - 1][1]++; else mois.push([k, 1]); });
+  const cls = l => [tr(l) && "ca-c-tr", l === sAuj && "ca-c-auj"].filter(Boolean).join(" ");
+  const cel = (c, l) => {
+    const n = c.sem[l], t = `${caNom(c)}, semaine du ${caCourt(l)}`;
+    if (n) return `<td class="${cls(l)}" title="${cbkEsc(t)} : ${caPl(n, "match")}"><i class="ca-l-joue">${n}</i></td>`;
+    const p = c.pauses.find(([a, b]) => a < l && b > caPlus(l, 6));
+    return p ? `<td class="${cls(l)}" title="${cbkEsc(t)} : en pause jusqu'au ${caCourt(p[1])}"><i class="ca-l-pause"></i></td>` : `<td class="${cls(l)}"></td>`;
+  };
+  const actifs = l => B.comps.filter(c => c.type === "C" && caOk(c.i) && c.sem[l]).length;
+  $("caFriseCorps").innerHTML = `<div class="ca-defile" tabindex="0" role="region" aria-label="Championnats semaine par semaine, tableau qui défile"><table class="ca-frise"><thead>
+    <tr><th rowspan="2" scope="col">Championnat</th>${mois.map(([k, n]) => `<th colspan="${n}" scope="colgroup">${n > 1 ? CA_MOIS[+k.slice(5) - 1] : ""}</th>`).join("")}</tr>
+    <tr>${sem.map(l => `<th scope="col" class="${cls(l)}" title="Semaine du ${caCourt(l)}${tr(l) ? ", trêve internationale" : ""}">${+l.slice(8)}</th>`).join("")}</tr></thead>
+    <tbody><tr class="ca-total"><th scope="row">En cours</th>${sem.map(l => `<td class="${cls(l)}">${actifs(l) || ""}</td>`).join("")}</tr>
+    ${vis.map(c => `<tr><th scope="row" title="${cbkEsc(caNom(c))}"><span>${cbkEsc(caNom(c))}</span>${P.comp[c.i] ? `<small>${P.comp[c.i]}</small>` : ""}</th>${sem.map(l => cel(c, l)).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="ca-pied"><p class="ca-note">Chaque colonne est une semaine, notée par son lundi. À côté du nom : vos paris dans ce championnat. Une case vide après le dernier match veut dire que la suite n'est pas encore annoncée, ou que la saison est finie.</p>${L.length > 20 ? `<button type="button" class="ca-auj" data-ca-tout>${CA.tout ? "Réduire la liste" : `Afficher les ${L.length} championnats`}</button>` : ""}</div>`;
+}
+function caAvis() {
+  const D = CA.base.D, auj = caAuj(), t = D.treves.find(([, b]) => b >= auj), L = [];
+  if (t) { const n = caEcart(auj, t[0]); L.push(`<div class="ca-avis ca-avis-tr"><strong>${n <= 0 ? "Trêve internationale en cours" : "Prochaine trêve internationale"}</strong><span>du ${caLong(t[0])} au ${caLong(t[1])}${n > 0 ? `, dans ${n >= 14 ? Math.round(n / 7) + " semaines" : caPl(n, "jour")}` : ""}</span></div>`); }
+  if (!D.source) L.push(`<div class="ca-avis ca-avis-or"><strong>Calendrier incomplet</strong><span>Seuls les matchs que Winamax propose déjà sont affichés. Lancez <code>python calendrier_matchs.py</code> sur votre PC, puis la mise à jour du site, pour aller jusqu'au 30 juin.</span></div>`);
+  else {
+    const vieux = D.lu_le ? caEcart(D.lu_le.slice(0, 10), auj) : 0;
+    if (vieux > 3) L.push(`<div class="ca-avis ca-avis-or"><strong>Calendrier lu il y a ${vieux} jours</strong><span>Des matchs ont pu être déplacés. Vérifiez que <code>calendrier_matchs.py</code> tourne bien.</span></div>`);
+  }
+  $("caAvis").innerHTML = L.join("");
+}
+function renderCalendrier(relire) {
+  const B = caBase();
+  if (!B) { $("caAvis").innerHTML = `<div class="ca-avis ca-avis-or"><strong>Pas encore de calendrier</strong><span>Il apparaîtra à la prochaine mise à jour du site.</span></div>`; document.querySelectorAll("#page-calendrier > .panel").forEach(p => { p.hidden = true; }); return; }
+  if (relire || !CA.P) CA.P = caParis(B);
+  if (!CA.mois) { const k = caAuj().slice(0, 7); CA.mois = k < B.D.debut.slice(0, 7) ? B.D.debut.slice(0, 7) : k > B.max.slice(0, 7) ? B.max.slice(0, 7) : k; }
+  document.querySelectorAll("[data-ca-portee]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.caPortee === CA.portee)));
+  document.querySelectorAll("[data-ca-periode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.caPeriode === CA.periode)));
+  caAvis(); caGrille(); caDetail(); caFrise();
+}
+(function initCalendrier() {
+  const Z = $("page-calendrier");
+  if (!Z) return;
+  const bouge = n => { const [a, m] = CA.mois.split("-").map(Number); CA.mois = new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7); CA.jour = null; caGrille(); caDetail(); };
+  Z.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const x = b.dataset;
+    if (b.id === "caAvant") bouge(-1);
+    else if (b.id === "caApres") bouge(1);
+    else if (b.id === "caAuj") { CA.mois = null; CA.jour = null; renderCalendrier(); }
+    else if (x.caPortee) { CA.portee = x.caPortee; renderCalendrier(); }
+    else if (x.caPeriode) { CA.periode = x.caPeriode; renderCalendrier(); }
+    else if (x.caJour) { CA.jour = CA.jour === x.caJour ? null : x.caJour; Z.querySelectorAll(".ca-j").forEach(j => j.classList.toggle("ca-choisi", j.dataset.caJour === CA.jour)); caDetail(true); }
+    else if (x.caHist) { CA.hist = x.caHist === "1"; caDetail(); }
+    else if ("caFermer" in x) { CA.jour = null; Z.querySelectorAll(".ca-choisi").forEach(j => j.classList.remove("ca-choisi")); caDetail(); }
+    else if ("caTout" in x) { CA.tout = !CA.tout; caFrise(); }
+    else if ("caAvenir" in x) $("tab-upcoming").click();
+  });
 })();
 
 /* ================= PAGE — DC RÉTROSPECTIF v2 (23/11/2026) =================
