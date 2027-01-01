@@ -8151,8 +8151,10 @@ function coteJoueeMajControles() {
 }
 // Cote du pari chez le site choisi, ou null si ce site ne la cotait pas.
 function coteJoueeSite(r, site) {
+  // « Meilleur » : mêmes règles que le bloc « Winamax ou meilleur site » (relevé assez proche, cote inhabituelle
+  // écartée, 0,5 % de mieux au moins), pour que les deux totaux soient identiques (01/01/2027).
+  if (site === "meilleur") { const a = cbkAnalyserRetro(r); return a && a.bestF ? a.bestF.cote : r.cote; }
   const c = (r.cbr || []).filter(q => q && q.c > 1);
-  if (site === "meilleur") return c.reduce((best, q) => q.c > best ? q.c : best, r.cote);
   const q = c.find(x => x.b === site);
   return q ? q.c : null;
 }
@@ -14685,7 +14687,8 @@ function rfVariantesToutes(S) {
     const h = $("btHistMin");
     if (h) {
       const cur = String(histMinimum("bt")), oc = [...h.options].find(o => o.value === cur);
-      [...h.options].forEach(o => { if (o.value !== cur) add("btHistMin", "Historique minimum", oc ? rfOpt(oc) : cur, rfOpt(o), {btHistMin: o.value}); });
+      // Paliers de 5 seulement : essayer les 30 valeurs du menu, presque identiques entre elles, gonflerait la part du hasard.
+      [...h.options].forEach(o => { if (o.value !== cur && (+o.value === 0 || (+o.value >= 10 && +o.value % 5 === 0))) add("btHistMin", "Historique minimum", oc ? rfOpt(oc) : cur, rfOpt(o), {btHistMin: o.value}); });
     }
     // Variables expérimentales (VX_DEFS) : toutes les options de leur menu
     VX_DEFS.forEach(d => {
