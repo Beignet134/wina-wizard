@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20270101145830">
+<link rel="stylesheet" href="style.css?v=20270101153338">
 </head>
 <body>
 <div class="topbar">
@@ -594,10 +594,35 @@
           <label for="btHistMin">Historique minimum</label>
           <select id="btHistMin" title="Ne garde que les matchs où les deux équipes ont au moins ce nombre de matchs dans leur compétition pour estimer leurs forces : matchs à domicile pour l'équipe qui reçoit, à l'extérieur pour celle qui se déplace (les « Hist. dom. » et « Hist. ext. » de la matrice Historique). 30 = la case 30+ / 30+ de la matrice. Réglage commun avec « Paris à venir ».">
             <option value="0">Aucun minimum</option>
+            <option value="1">1 match</option>
+            <option value="2">2 matchs</option>
+            <option value="3">3 matchs</option>
+            <option value="4">4 matchs</option>
+            <option value="5">5 matchs</option>
+            <option value="6">6 matchs</option>
+            <option value="7">7 matchs</option>
+            <option value="8">8 matchs</option>
+            <option value="9">9 matchs</option>
             <option value="10">10 matchs</option>
+            <option value="11">11 matchs</option>
+            <option value="12">12 matchs</option>
+            <option value="13">13 matchs</option>
+            <option value="14">14 matchs</option>
             <option value="15">15 matchs</option>
+            <option value="16">16 matchs</option>
+            <option value="17">17 matchs</option>
+            <option value="18">18 matchs</option>
+            <option value="19">19 matchs</option>
             <option value="20">20 matchs</option>
+            <option value="21">21 matchs</option>
+            <option value="22">22 matchs</option>
+            <option value="23">23 matchs</option>
+            <option value="24">24 matchs</option>
             <option value="25">25 matchs</option>
+            <option value="26">26 matchs</option>
+            <option value="27">27 matchs</option>
+            <option value="28">28 matchs</option>
+            <option value="29">29 matchs</option>
             <option value="30" selected>30 matchs</option>
             <option value="35">35 matchs</option>
             <option value="40">40 matchs</option>
@@ -2655,10 +2680,35 @@
           <label for="uHistMin">Historique minimum</label>
           <select id="uHistMin" title="Ne garde que les matchs où les deux équipes ont au moins ce nombre de matchs dans leur compétition pour estimer leurs forces : matchs à domicile pour l'équipe qui reçoit, à l'extérieur pour celle qui se déplace (les « Hist. dom. » et « Hist. ext. » de la matrice Historique). 30 = la case 30+ / 30+ de la matrice. Réglage commun avec « DC rétrospectif ».">
             <option value="0">Aucun minimum</option>
+            <option value="1">1 match</option>
+            <option value="2">2 matchs</option>
+            <option value="3">3 matchs</option>
+            <option value="4">4 matchs</option>
+            <option value="5">5 matchs</option>
+            <option value="6">6 matchs</option>
+            <option value="7">7 matchs</option>
+            <option value="8">8 matchs</option>
+            <option value="9">9 matchs</option>
             <option value="10">10 matchs</option>
+            <option value="11">11 matchs</option>
+            <option value="12">12 matchs</option>
+            <option value="13">13 matchs</option>
+            <option value="14">14 matchs</option>
             <option value="15">15 matchs</option>
+            <option value="16">16 matchs</option>
+            <option value="17">17 matchs</option>
+            <option value="18">18 matchs</option>
+            <option value="19">19 matchs</option>
             <option value="20">20 matchs</option>
+            <option value="21">21 matchs</option>
+            <option value="22">22 matchs</option>
+            <option value="23">23 matchs</option>
+            <option value="24">24 matchs</option>
             <option value="25">25 matchs</option>
+            <option value="26">26 matchs</option>
+            <option value="27">27 matchs</option>
+            <option value="28">28 matchs</option>
+            <option value="29">29 matchs</option>
             <option value="30" selected>30 matchs</option>
             <option value="35">35 matchs</option>
             <option value="40">40 matchs</option>
@@ -3796,7 +3846,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20270101145953", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20270101145953", APP = "app.js?v=20270101145830";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20270101153458", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20270101153458", APP = "app.js?v=20270101153338";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
