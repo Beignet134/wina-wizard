@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20270101185632">
+<link rel="stylesheet" href="style.css?v=20270101194041">
 </head>
 <body>
 <div class="topbar">
@@ -814,14 +814,20 @@
           </select>
         </div>
         <div class="field">
-          <label for="btMise">Strategie de mise</label>
+          <label for="btMise">Stratégie de mise</label>
           <select id="btMise">
             <option value="fixe" selected>Montant fixe</option>
-            <option value="0.125">Kelly 1/8 (tres prudent)</option>
-            <option value="0.25">Kelly 1/4 (recommande)</option>
+            <option value="pct">% de la bankroll par pari</option>
+            <option value="0.125">Kelly 1/8 (très prudent)</option>
+            <option value="0.25">Kelly 1/4 (prudent)</option>
             <option value="0.5">Kelly 1/2 (agressif)</option>
-            <option value="1">Kelly entier (deconseille)</option>
+            <option value="1">Kelly entier (déconseillé)</option>
           </select>
+        </div>
+        <div class="field mise-pct-field" id="btMisePctField" hidden>
+          <label for="btMisePct">Part de la bankroll par pari (%)</label>
+          <input type="number" id="btMisePct" value="1" min="0.1" max="10" step="0.1" title="La même part pour tous les paris. Autour de 1 %, une mauvaise série reste supportable.">
+          <small class="mise-pct-info" id="btMisePctInfo"></small>
         </div>
         <!-- Filtres retirés de l'affichage le 27/09/2026 (sur demande) :
              logique, valeurs par défaut et synchro bt<->u restent actives
@@ -2371,6 +2377,12 @@
             <span class="mc-card-desc">La même mise sur chaque pari.</span>
             <span class="mc-card-param"><input type="number" id="mcCmpFixeMontant" value="10" min="0" step="1" class="mc-strat-param" aria-label="Montant fixe en euros"><span class="mc-strat-unit">€ par pari</span></span>
           </label>
+          <label class="mc-strat-card" style="--c:var(--tilleul)">
+            <input type="checkbox" id="mcCmpPctPari" checked>
+            <span class="mc-card-top"><span class="mc-strat-dot" data-c="tilleul"></span><span class="mc-card-nom">% de la bankroll par pari</span><svg class="mc-card-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="mc-card-desc">La même part pour tous les paris. La mise suit la bankroll.</span>
+            <span class="mc-card-param"><input type="number" id="mcCmpPctPariVal" value="1" min="0.1" max="10" step="0.1" class="mc-strat-param" aria-label="Pourcentage de la bankroll misé sur chaque pari"><span class="mc-strat-unit">% par pari</span></span>
+          </label>
           <label class="mc-strat-card" style="--c:var(--orchid)">
             <input type="checkbox" id="mcCmpPct">
             <span class="mc-card-top"><span class="mc-strat-dot" data-c="orchid"></span><span class="mc-card-nom">% de la bankroll par jour</span><svg class="mc-card-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -2385,10 +2397,10 @@
           <label class="mc-strat-card" style="--c:var(--violet)">
             <input type="checkbox" id="mcCmpK4" checked>
             <span class="mc-card-top"><span class="mc-strat-dot" data-c="violet"></span><span class="mc-card-nom">Kelly 1/4</span><svg class="mc-card-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <span class="mc-card-desc">Mise selon l'avantage et la cote. Le réglage recommandé.</span>
+            <span class="mc-card-desc">Mise selon l'avantage et la cote. Un quart de la mise théorique.</span>
           </label>
           <label class="mc-strat-card" style="--c:var(--cyan)">
-            <input type="checkbox" id="mcCmpK2" checked>
+            <input type="checkbox" id="mcCmpK2">
             <span class="mc-card-top"><span class="mc-strat-dot" data-c="cyan"></span><span class="mc-card-nom">Kelly 1/2</span><svg class="mc-card-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             <span class="mc-card-desc">Deux fois plus que Kelly 1/4. Agressif.</span>
           </label>
@@ -2402,8 +2414,12 @@
           <summary>Comment chaque façon de miser calcule sa mise</summary>
           <p>Toutes les stratégies composent d'un jour à l'autre, sur la bankroll du moment. Kelly donne à chaque
           pari une fraction qui dépend de son avantage et de sa cote ; si les mises d'une journée dépassent la
-          bankroll, elles sont réduites au prorata. « % de la bankroll par jour » engage une part fixe de la
+          bankroll, elles sont réduites au prorata. « % de la bankroll par pari » mise la même part sur chaque pari ;
+          avec 1 % et 5 paris dans la journée, 5 % de la bankroll sont engagés. « % de la bankroll par jour » engage une part fixe de la
           bankroll, partagée également entre les paris du jour, quel que soit leur nombre.</p>
+          <p>Les simulations supposent que les probabilités du modèle sont exactes, ce qui avantage Kelly : il mise plus
+          quand le modèle annonce un gros avantage. Sur vos vrais résultats, ces paris n'ont pas été meilleurs que les
+          autres. Pour juger Kelly, regardez aussi la ligne « En vrai ».</p>
           <p>Dans chaque simulation, toutes les stratégies cochées voient exactement les mêmes journées et les
           mêmes résultats : seule la mise change, donc les écarts viennent bien de la façon de miser.</p>
         </details>
@@ -2892,14 +2908,20 @@
           </select>
         </div>
         <div class="field">
-          <label for="uMise2">Strategie de mise</label>
+          <label for="uMise2">Stratégie de mise</label>
           <select id="uMise2">
             <option value="fixe" selected>Montant fixe</option>
-            <option value="0.125">Kelly 1/8 (tres prudent)</option>
-            <option value="0.25">Kelly 1/4 (recommande)</option>
+            <option value="pct">% de la bankroll par pari</option>
+            <option value="0.125">Kelly 1/8 (très prudent)</option>
+            <option value="0.25">Kelly 1/4 (prudent)</option>
             <option value="0.5">Kelly 1/2 (agressif)</option>
-            <option value="1">Kelly entier (deconseille)</option>
+            <option value="1">Kelly entier (déconseillé)</option>
           </select>
+        </div>
+        <div class="field mise-pct-field" id="uMisePctField" hidden>
+          <label for="uMisePct">Part de la bankroll par pari (%)</label>
+          <input type="number" id="uMisePct" value="1" min="0.1" max="10" step="0.1" title="La même part pour tous les paris. Autour de 1 %, une mauvaise série reste supportable.">
+          <small class="mise-pct-info" id="uMisePctInfo"></small>
         </div>
         <div class="field">
           <label for="uSort">Trier par</label>
@@ -3135,7 +3157,7 @@
   <section class="page" id="page-calendrier" role="tabpanel" aria-labelledby="heading-calendrier" tabindex="0">
     <div class="page-heading">
       <div class="page-heading-title"><p class="page-kicker">SAISON</p><h2 class="page-title" id="heading-calendrier">Calendrier</h2></div>
-      <p class="lead">Les matchs à venir mois par mois, les championnats en cours chaque semaine et les trêves internationales. Cette page sert à vous organiser : elle ne change aucun pari.</p>
+      <p class="lead">Les matchs à venir mois par mois, les championnats en cours et les trêves internationales. Cette page sert à vous organiser : elle ne change aucun pari.</p>
     </div>
     <div id="caAvis" aria-live="polite"></div>
     <section class="panel" aria-labelledby="caMois">
@@ -3150,10 +3172,10 @@
     <section class="panel" id="caJour" aria-live="polite" hidden></section>
     <section class="panel" id="caFrise" aria-labelledby="caFriseTitre">
       <div class="ca-tete">
-        <h2 id="caFriseTitre">Championnats semaine par semaine</h2>
+        <h2 id="caFriseTitre">Matchs par jour et championnats en cours</h2>
         <div class="cbk-seg" role="group" aria-label="Période"><button type="button" data-ca-periode="avenir" aria-pressed="true">À venir</button><button type="button" data-ca-periode="saison" aria-pressed="false">Toute la saison</button></div>
       </div>
-      <div class="ca-leg"><span><i class="ca-l-joue">8</i>nombre de matchs de la semaine</span><span><i class="ca-l-pause"></i>championnat en pause</span><span><i class="ca-l-treve"></i>trêve internationale</span></div>
+      <div class="ca-leg"><span><i class="ca-l-joue">8</i>matchs du championnat dans la semaine</span><span><i class="ca-l-pause"></i>championnat en pause</span><span><i class="ca-l-treve"></i>trêve internationale</span></div>
       <div id="caFriseCorps"></div>
     </section>
   </section>
@@ -3901,7 +3923,7 @@
    donnees.js complet si le navigateur ne sait pas décompresser ou si la version compressée manque. Les adresses
    sont réécrites par wina_wizard.py (casse-cache ?v=, puis adresses de la Release à la publication). */
 (function () {
-  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20270101185822", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20270101185822", APP = "app.js?v=20270101185632";
+  var DONNEES_GZ = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees_gz.js?v=20270101194244", DONNEES = "https://github.com/Beignet134/wina-wizard/releases/download/data-latest/donnees.js?v=20270101194244", APP = "app.js?v=20270101194041";
   /* Données compactes (29/11/2026) : wina_wizard.py range les grandes listes en tableaux (champs une fois par
      « forme », textes répétés numérotés) et numérote les textes du journal des alertes. On reconstruit ici
      exactement les mêmes objets (mêmes champs, même ordre, champ absent ≠ null) avant de lancer app.js. */
